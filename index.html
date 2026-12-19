@@ -35,6 +35,28 @@
     </div>
 
     <form id="join-form" class="w-full max-w-sm flex flex-col gap-3">
+      <label for="username-input" class="text-xs font-bold uppercase tracking-widest text-teal-300 text-left pl-1">
+        Your Name
+      </label>
+      <div class="flex gap-2">
+        <input
+          id="username-input"
+          type="text"
+          maxlength="60"
+          value=""
+          placeholder="Generating name..."
+          class="input-modern text-center font-display text-lg tracking-wide"
+        />
+        <button
+          id="reroll-name-btn"
+          type="button"
+          class="btn-3d btn-ghost btn-sm px-4 shrink-0"
+          title="Generate a random name"
+          aria-label="Generate a random name"
+        >
+          ↻
+        </button>
+      </div>
       <label for="room-code-input" class="text-xs font-bold uppercase tracking-widest text-teal-300 text-left pl-1">
         Room Code
       </label>
@@ -66,8 +88,8 @@
     </form>
 
     <div class="flex flex-wrap justify-center gap-3 pt-1">
-      <a href="DeckEditor.html" class="btn-3d btn-coral btn-sm">Edit Decks</a>
-      <a href="settings.html" class="btn-3d btn-ghost btn-sm">Deck Settings</a>
+      <a id="edit-decks-link" href="DeckEditor.html" class="btn-3d btn-coral btn-sm">Edit Decks</a>
+      <a id="deck-settings-link" href="settings.html" class="btn-3d btn-ghost btn-sm">Deck Settings</a>
     </div>
   </main>
 

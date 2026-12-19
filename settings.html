@@ -10,7 +10,7 @@
 <body class="min-h-screen flex flex-col items-center justify-center p-4 sm:p-8">
   <main class="glass-panel max-w-6xl w-full p-6 sm:p-8">
     <header class="flex flex-wrap justify-between items-center gap-4 mb-5">
-      <a href="index.html" class="brand-logo text-2xl sm:text-3xl">
+      <a id="brand-home-link" href="index.html" class="brand-logo text-2xl sm:text-3xl">
         <svg viewBox="0 0 64 64" class="brand-icon" aria-hidden="true">
           <rect x="14" y="8" width="36" height="46" rx="8" fill="#ff6b4a" transform="rotate(-10 32 31)" />
           <rect x="16" y="10" width="36" height="46" rx="8" fill="#fffdf7" stroke="#14b8a6" stroke-width="4" transform="rotate(6 34 33)" />
@@ -19,15 +19,15 @@
         <span class="brand-wordmark">Deck Settings</span>
       </a>
       <nav class="flex flex-wrap gap-2.5">
-        <a href="index.html" class="btn-3d btn-ghost btn-sm">Home</a>
-        <a href="DeckEditor.html" class="btn-3d btn-coral btn-sm">Edit Decks</a>
-        <a href="sender.html" class="btn-3d btn-teal btn-sm">Play Game</a>
+        <a id="nav-home-link" href="index.html" class="btn-3d btn-ghost btn-sm">Home</a>
+        <a id="nav-editor-link" href="DeckEditor.html" class="btn-3d btn-coral btn-sm">Edit Decks</a>
+        <a id="nav-play-link" href="sender.html" class="btn-3d btn-teal btn-sm">Play Game</a>
       </nav>
     </header>
 
     <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
       <div class="flex flex-wrap items-center gap-2.5">
-        <span id="room-label" class="pill pill-teal">Room: game1</span>
+        <span id="room-label" class="pill pill-teal">Room: ...</span>
         <span id="selection-summary" class="pill text-xs">Loading packs...</span>
       </div>
       <div class="flex gap-2">

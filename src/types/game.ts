@@ -24,6 +24,7 @@ export interface GameState {
   currentCallCard: Card | null;
   cardsInPlay: SubmittedCard[];
   winningCard: SubmittedCard | null;
+  earlyJudgingUnlocked?: boolean;
 }
 
 export interface GameDeckSettings {
