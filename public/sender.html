@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FITB.game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!--
+      Google Cast Web Sender Standard:
+      Define __onGCastApiAvailable synchronously in a non-module script BEFORE loading cast_sender.js
+      to eliminate the race condition with deferred ES modules (<script type="module">).
+    -->
+    <script>
+        window.__castApiState = { ready: false, available: false };
+        window['__onGCastApiAvailable'] = function(isAvailable) {
+            const available = Boolean(isAvailable);
+            window.__castApiState = { ready: true, available: available };
+            window.dispatchEvent(new CustomEvent('gcast-api-ready', {
+                detail: { isAvailable: available }
+            }));
+        };
+    </script>
+    <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1" async></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a1a1a;
+            color: #e0e0e0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+        }
+        .container {
+            max-width: 1000px;
+            width: 100%;
+            padding: 2rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            background-color: #2d2d2d;
+            border-radius: 1rem;
+        }
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 1.5rem;
+            padding: 1.5rem;
+            justify-items: center;
+            align-items: center;
+        }
+        .card {
+            background-color: #2d2d2d;
+            border: 2px solid #555555;
+            border-radius: 0.5rem;
+            padding: 0.5rem;
+            width: 100%;
+            aspect-ratio: 2 / 3;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+            transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+            cursor: pointer;
+            text-align: center;
+            color: #e0e0e0;
+            word-break: break-word;
+        }
+        .card:hover {
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+        .card.selected {
+            transform: translateY(-20px);
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
+            border-color: #ff7f50;
+        }
+        .view-toggle-btn {
+            background-color: #008080;
+            color: white;
+            font-weight: bold;
+            padding: 0.5rem 1rem;
+            border-radius: 9999px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            margin-bottom: 1rem;
+        }
+        .view-toggle-btn:hover {
+            background-color: #006666;
+        }
+        .card-placeholder {
+            width: 100%;
+            aspect-ratio: 2 / 3;
+            border: 2px dashed #9ca3af;
+            border-radius: 0.5rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #9ca3af;
+            padding: 0.75rem;
+            text-align: center;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .card {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .modal-content {
+            background-color: #2d2d2d;
+            color: #e0e0e0;
+            padding: 2rem;
+            border-radius: 1rem;
+            text-align: center;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        #cast-container {
+            position: fixed;
+            top: 0.75rem;
+            right: 0.75rem;
+            z-index: 50;
+            width: 32px;
+            height: 32px;
+            max-width: 32px;
+            max-height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            opacity: 0.75;
+            transition: opacity 0.2s ease-in-out, transform 0.2s ease-in-out;
+        }
+
+        #cast-container:hover {
+            opacity: 1;
+            transform: scale(1.05);
+        }
+
+        #cast-container.no-devices {
+            display: none !important;
+        }
+
+        /*
+          Official CAF v3 <google-cast-launcher> Shadow DOM styling variables.
+          Constrain both the wrapper and launcher so the icon stays subtle on mobile devices.
+        */
+        google-cast-launcher {
+            width: 24px;
+            height: 24px;
+            max-width: 24px;
+            max-height: 24px;
+            flex-shrink: 0;
+            --disconnected-color: #e0e0e0;
+            --connected-color: #008080;
+            border: none;
+            padding: 0;
+            cursor: pointer;
+        }
+
+        @media (max-width: 640px) {
+            #cast-container {
+                top: 0.625rem;
+                right: 0.625rem;
+                width: 28px;
+                height: 28px;
+                max-width: 28px;
+                max-height: 28px;
+            }
+            google-cast-launcher {
+                width: 22px;
+                height: 22px;
+                max-width: 22px;
+                max-height: 22px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app" class="container">
+        <div id="main-content" class="flex flex-col items-center">
+            <h1 class="text-4xl font-bold mb-4" style="color: #008080;">FITB.game</h1>
+            <p id="user-id-display" class="text-sm text-gray-400 mb-2 cursor-pointer" title="Click to edit username">Loading...</p>
+            <p id="game-id-display" class="text-sm text-gray-400 mb-2">Game ID: game1</p>
+            <p id="call-card-preview" class="text-lg font-semibold italic text-gray-300 mb-4 text-center max-w-xl"></p>
+
+            <div id="username-input-panel" class="w-full max-w-xs transition-all duration-300 ease-in-out overflow-hidden max-h-0 opacity-0">
+                <div class="flex justify-center items-center mt-4 gap-4">
+                    <input id="user-id-input" maxlength="60" class="w-full max-w-xs py-3 px-2 border border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-[#008080] bg-[#1a1a1a] text-[#e0e0e0]" placeholder="Enter a username">
+                    <button id="save-user-id" class="bg-[#008080] text-white font-bold py-3 px-8 rounded-full shadow-lg hover:bg-[#006666] transition duration-300 transform hover:scale-105" disabled>Save</button>
+                </div>
+            </div>
+
+            <!-- Player's Phone Screen View -->
+            <div id="player-screen" class="w-full">
+                <h2 id="hand-title" class="text-3xl font-bold mb-4 text-center" style="color: #008080;">Your Hand (Player Screen)</h2>
+                <div id="player-hand" class="card-grid">
+                    <!-- Cards in this player's hand will appear here -->
+                    <div class="card-placeholder">Loading game...</div>
+                </div>
+                <div id="round-actions" class="flex justify-center mt-8 gap-4">
+                    <!-- The Reset button is created dynamically by the script -->
+                </div>
+            </div>
+
+            <div class="flex justify-center mt-4">
+                <button id="leave-game-btn" class="bg-[#ff7f50] text-white font-bold py-2 px-6 rounded-full shadow-lg hover:bg-[#cc6633] transition duration-300 transform hover:scale-105">
+                    Leave Game
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Official Google Cast Web Component Launcher -->
+    <div id="cast-container" class="no-devices" title="Cast game board to TV">
+        <google-cast-launcher></google-cast-launcher>
+    </div>
+
+    <!-- Custom Modal for Alerts -->
+    <div id="modal" class="modal hidden">
+        <div class="modal-content rounded-xl p-8 max-w-sm mx-auto shadow-2xl">
+            <p id="modal-message" class="text-lg font-semibold mb-4"></p>
+            <button id="modal-close-btn" class="bg-[#008080] text-white px-6 py-2 rounded-full hover:bg-[#006666] transition">OK</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore,
+            doc,
+            onSnapshot,
+            updateDoc,
+            setDoc,
+            getDoc,
+            arrayUnion,
+            increment,
+            deleteField,
+            deleteDoc,
+            setLogLevel
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { firebaseConfig, APP_ID as appId, CAST_APP_ID, CAST_NAMESPACE, DEFAULT_DECK_ID as customDeckId, DEFAULT_CARDS } from "./firebase-config.js";
+
+        const urlParams = new URLSearchParams(window.location.search);
+        let castGameId = (urlParams.get('gameId') || 'game1').trim() || 'game1';
+
+        const HAND_SIZE = 5;
+        const NEXT_ROUND_DELAY_SECONDS = 5;
+        let app, db, auth, userId;
+        let playerHand = [];
+        let submittedAnswers = [];
+        let selectedCardIndex = -1;
+        let lastPlayedIndex = -1;
+        let hasSubmittedThisRound = false;
+        let isSubmittingCard = false;
+        let isRefillingHand = false;
+        let isResettingRound = false;
+        let nextRoundTimerId = null;
+        let nextRoundCountdownIntervalId = null;
+        let activeWinnerKey = null;
+        let nextRoundSecondsLeft = NEXT_ROUND_DELAY_SECONDS;
+        let currentJudgeId = null;
+        let activePlayersMap = {};
+        let playerHandUnsubscribe = null;
+        let gameListenerUnsubscribe = null;
+        let castInitialized = false;
+        const attachedSessionIds = new Set();
+
+        const handTitleEl = document.getElementById('hand-title');
+        const gameIdDisplayEl = document.getElementById('game-id-display');
+        const callCardPreviewEl = document.getElementById('call-card-preview');
+        const modal = document.getElementById('modal');
+        const modalMessage = document.getElementById('modal-message');
+        const modalCloseBtn = document.getElementById('modal-close-btn');
+        const playerHandEl = document.getElementById('player-hand');
+        const castContainerEl = document.getElementById('cast-container');
+
+        gameIdDisplayEl.textContent = `Game ID: ${castGameId}`;
+
+        function showModal(message) {
+            modalMessage.textContent = message;
+            modal.classList.remove('hidden');
+        }
+
+        modalCloseBtn.addEventListener('click', () => {
+            modal.classList.add('hidden');
+        });
+
+        function getCardFontSize(text = '') {
+            const length = text.length;
+            if (length > 100) return '0.8rem';
+            if (length > 70) return '1rem';
+            if (length > 40) return '1.25rem';
+            return '1.5rem';
+        }
+
+        function createCardInnerElement(text = '') {
+            const inner = document.createElement('div');
+            inner.className = 'p-2 w-full h-full flex justify-center items-center text-center';
+            inner.style.fontSize = getCardFontSize(text);
+            inner.textContent = text;
+            return inner;
+        }
+
+        // --- Google Cast CAF v3 Sender Integration ---
+
+        function syncGameWithCastSession(session) {
+            if (!session) return;
+
+            const sessionId = session.getSessionId ? session.getSessionId() : null;
+            if (sessionId && !attachedSessionIds.has(sessionId)) {
+                attachedSessionIds.add(sessionId);
+                session.addMessageListener(CAST_NAMESPACE, (_namespace, rawData) => {
+                    try {
+                        const data = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
+                        console.log('Received message from Cast receiver:', data);
+                    } catch (err) {
+                        console.warn('Error parsing Cast receiver message:', err);
+                    }
+                });
+            }
+
+            session.sendMessage(CAST_NAMESPACE, {
+                type: 'SYNC_GAME',
+                gameId: castGameId,
+                senderUserId: userId || null
+            }).then(() => {
+                console.log(`Synced gameId "${castGameId}" with Cast receiver.`);
+            }).catch((err) => {
+                console.warn('Could not send SYNC_GAME message to Cast receiver:', err);
+            });
+        }
+
+        function initializeCastApi() {
+            if (castInitialized) return;
+            if (!(window.cast && window.cast.framework && window.chrome && window.chrome.cast)) {
+                console.warn('Cast framework objects missing despite availability callback.');
+                return;
+            }
+
+            castInitialized = true;
+            const castContext = cast.framework.CastContext.getInstance();
+
+            castContext.setOptions({
+                receiverApplicationId: CAST_APP_ID,
+                autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED,
+                androidReceiverCompatible: false
+            });
+
+            const updateCastVisibility = (castState) => {
+                if (castState === cast.framework.CastState.NO_DEVICES_AVAILABLE) {
+                    castContainerEl.classList.add('no-devices');
+                } else {
+                    castContainerEl.classList.remove('no-devices');
+                }
+            };
+
+            updateCastVisibility(castContext.getCastState());
+
+            castContext.addEventListener(
+                cast.framework.CastContextEventType.CAST_STATE_CHANGED,
+                (event) => {
+                    updateCastVisibility(event.castState);
+                }
+            );
+
+            castContext.addEventListener(
+                cast.framework.CastContextEventType.SESSION_STATE_CHANGED,
+                (event) => {
+                    const castLauncherEl = document.querySelector('google-cast-launcher');
+                    const state = event.sessionState;
+
+                    if (
+                        state === cast.framework.SessionState.SESSION_STARTED ||
+                        state === cast.framework.SessionState.SESSION_RESUMED
+                    ) {
+                        if (castLauncherEl) castLauncherEl.classList.add('connected');
+                        syncGameWithCastSession(castContext.getCurrentSession());
+                    } else if (state === cast.framework.SessionState.SESSION_ENDED) {
+                        if (castLauncherEl) castLauncherEl.classList.remove('connected');
+                    }
+                }
+            );
+
+            // If a session was already active when initializing, sync right away
+            const activeSession = castContext.getCurrentSession();
+            if (activeSession) {
+                syncGameWithCastSession(activeSession);
+            }
+
+            console.log('Google Cast Web Sender initialized (CAF v3).');
+        }
+
+        function setupCastBootstrap() {
+            if (window.__castApiState && window.__castApiState.ready) {
+                if (window.__castApiState.available) {
+                    initializeCastApi();
+                } else {
+                    console.info('Google Cast Sender API not available in this browser; continuing in player-only mode.');
+                }
+                return;
+            }
+
+            window.addEventListener('gcast-api-ready', (event) => {
+                if (event.detail && event.detail.isAvailable) {
+                    initializeCastApi();
+                } else {
+                    console.info('Google Cast Sender API not available in this browser; continuing in player-only mode.');
+                }
+            }, { once: true });
+        }
+
+        // --- Game UI & Firestore Logic ---
+
+        function renderPlayerHand(hand) {
+            if (hasSubmittedThisRound || userId === currentJudgeId) {
+                return;
+            }
+            handTitleEl.textContent = 'Your Hand (Player Screen)';
+            playerHandEl.innerHTML = '';
+            selectedCardIndex = -1;
+
+            if (!Array.isArray(hand) || hand.length === 0) {
+                playerHandEl.innerHTML = '<div class="card-placeholder">Your hand is empty!</div>';
+                return;
+            }
+
+            hand.forEach((card, index) => {
+                const cardEl = document.createElement('div');
+                cardEl.className = 'card relative overflow-hidden';
+                cardEl.dataset.index = String(index);
+                cardEl.appendChild(createCardInnerElement(card?.value || ''));
+                playerHandEl.appendChild(cardEl);
+
+                cardEl.addEventListener('click', () => {
+                    const clickedIndex = parseInt(cardEl.dataset.index, 10);
+                    if (clickedIndex === selectedCardIndex) {
+                        playCard(clickedIndex);
+                    } else {
+                        const previouslySelectedCard = playerHandEl.querySelector('.card.selected');
+                        if (previouslySelectedCard) {
+                            previouslySelectedCard.classList.remove('selected');
+                        }
+                        cardEl.classList.add('selected');
+                        selectedCardIndex = clickedIndex;
+                    }
+                });
+            });
+        }
+
+        function renderWaitingForJudgeView(submittedCard, judgeName) {
+            const displayJudge = judgeName || 'the Judge';
+            handTitleEl.textContent = `Waiting for ${displayJudge} to pick a winner...`;
+            playerHandEl.innerHTML = '';
+            selectedCardIndex = -1;
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'p-4 text-center col-span-full';
+
+            const statusEl = document.createElement('p');
+            statusEl.className = 'text-xl font-semibold mb-4 text-gray-300';
+            statusEl.textContent = 'Your answer has been submitted!';
+            wrapper.appendChild(statusEl);
+
+            if (submittedCard && submittedCard.value) {
+                const cardBox = document.createElement('div');
+                cardBox.className = 'card mx-auto max-w-sm cursor-default';
+                cardBox.style.borderColor = '#008080';
+                cardBox.appendChild(createCardInnerElement(submittedCard.value));
+                wrapper.appendChild(cardBox);
+            }
+
+            const hintEl = document.createElement('p');
+            hintEl.className = 'text-sm text-gray-400 italic mt-4';
+            hintEl.textContent = `Hold tight while ${displayJudge} chooses the winning card.`;
+            wrapper.appendChild(hintEl);
+
+            playerHandEl.appendChild(wrapper);
+        }
+
+        function renderJudgeView(gameState) {
+            handTitleEl.textContent = 'Choose the Winning Card';
+            playerHandEl.innerHTML = '<div class="card-placeholder">Waiting for players to submit...</div>';
+            selectedCardIndex = -1;
+
+            const players = gameState.players || {};
+            const cardsInPlay = Array.isArray(gameState.cardsInPlay) ? gameState.cardsInPlay : [];
+            submittedAnswers = cardsInPlay;
+
+            const numPlayers = Object.keys(players).length;
+            const submittedCount = cardsInPlay.length;
+            const nonJudgePlayers = numPlayers > 0 ? numPlayers - 1 : 0;
+
+            if (nonJudgePlayers > 0 && submittedCount >= nonJudgePlayers) {
+                playerHandEl.innerHTML = '';
+                submittedAnswers.forEach((card, index) => {
+                    const cardEl = document.createElement('div');
+                    cardEl.className = 'card relative overflow-hidden';
+                    cardEl.dataset.index = String(index);
+                    cardEl.appendChild(createCardInnerElement(card?.value || ''));
+                    playerHandEl.appendChild(cardEl);
+
+                    cardEl.addEventListener('click', () => {
+                        const clickedIndex = parseInt(cardEl.dataset.index, 10);
+                        if (clickedIndex === selectedCardIndex) {
+                            selectWinningCard(clickedIndex);
+                        } else {
+                            const previouslySelectedCard = playerHandEl.querySelector('.card.selected');
+                            if (previouslySelectedCard) {
+                                previouslySelectedCard.classList.remove('selected');
+                            }
+                            cardEl.classList.add('selected');
+                            selectedCardIndex = clickedIndex;
+                        }
+                    });
+                });
+            } else {
+                const placeholder = document.createElement('div');
+                placeholder.className = 'card-placeholder';
+                placeholder.textContent = nonJudgePlayers === 0
+                    ? 'Waiting for more players to join...'
+                    : `Waiting for ${Math.max(0, nonJudgePlayers - submittedCount)} more answer(s)...`;
+                playerHandEl.innerHTML = '';
+                playerHandEl.appendChild(placeholder);
+            }
+        }
+
+        function clearNextRoundTimers() {
+            if (nextRoundTimerId) {
+                clearTimeout(nextRoundTimerId);
+                nextRoundTimerId = null;
+            }
+            if (nextRoundCountdownIntervalId) {
+                clearInterval(nextRoundCountdownIntervalId);
+                nextRoundCountdownIntervalId = null;
+            }
+            activeWinnerKey = null;
+            nextRoundSecondsLeft = NEXT_ROUND_DELAY_SECONDS;
+        }
+
+        function updateSenderCountdownText() {
+            const countdownEl = document.getElementById('next-round-countdown');
+            if (!countdownEl) return;
+            if (nextRoundSecondsLeft > 0) {
+                countdownEl.textContent = `Next round starting in ${nextRoundSecondsLeft}...`;
+            } else {
+                countdownEl.textContent = 'Starting next round...';
+            }
+        }
+
+        function startNextRoundCountdown(winnerKey, shouldAutoAdvance) {
+            if (activeWinnerKey === winnerKey) {
+                updateSenderCountdownText();
+                return;
+            }
+
+            clearNextRoundTimers();
+            activeWinnerKey = winnerKey;
+            nextRoundSecondsLeft = NEXT_ROUND_DELAY_SECONDS;
+            updateSenderCountdownText();
+
+            nextRoundCountdownIntervalId = setInterval(() => {
+                nextRoundSecondsLeft = Math.max(0, nextRoundSecondsLeft - 1);
+                updateSenderCountdownText();
+                if (nextRoundSecondsLeft <= 0 && nextRoundCountdownIntervalId) {
+                    clearInterval(nextRoundCountdownIntervalId);
+                    nextRoundCountdownIntervalId = null;
+                }
+            }, 1000);
+
+            if (shouldAutoAdvance) {
+                nextRoundTimerId = setTimeout(() => {
+                    nextRoundTimerId = null;
+                    resetGame();
+                }, NEXT_ROUND_DELAY_SECONDS * 1000);
+            }
+        }
+
+        function renderWinnerView(winningCard, players) {
+            const winnerUserName = players[winningCard.submittedBy]?.userName || 'Unknown Player';
+            const isJudge = userId === currentJudgeId;
+
+            handTitleEl.textContent = isJudge ? 'Round Winner!' : `The winner is ${winnerUserName}!`;
+            playerHandEl.innerHTML = '';
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'p-4 text-center col-span-full';
+
+            const label = document.createElement('p');
+            label.className = 'text-2xl font-bold mb-4';
+            label.textContent = 'The winning card is:';
+            wrapper.appendChild(label);
+
+            const cardBox = document.createElement('div');
+            cardBox.className = 'card mx-auto max-w-sm cursor-default';
+            cardBox.appendChild(createCardInnerElement(winningCard?.value || ''));
+            wrapper.appendChild(cardBox);
+
+            if (isJudge) {
+                const submittedByEl = document.createElement('p');
+                submittedByEl.className = 'text-xl mt-4';
+                submittedByEl.textContent = `Submitted by: ${winnerUserName}`;
+                wrapper.appendChild(submittedByEl);
+            }
+
+            const countdownEl = document.createElement('p');
+            countdownEl.id = 'next-round-countdown';
+            countdownEl.className = 'text-lg font-semibold mt-6 text-[#ff7f50]';
+            countdownEl.textContent = nextRoundSecondsLeft > 0
+                ? `Next round starting in ${nextRoundSecondsLeft}...`
+                : 'Starting next round...';
+            wrapper.appendChild(countdownEl);
+
+            playerHandEl.appendChild(wrapper);
+        }
+
+        function setupGameListeners() {
+            if (gameListenerUnsubscribe) {
+                gameListenerUnsubscribe();
+                gameListenerUnsubscribe = null;
+            }
+            if (playerHandUnsubscribe) {
+                playerHandUnsubscribe();
+                playerHandUnsubscribe = null;
+            }
+
+            const castGameStateRef = doc(db, `/artifacts/${appId}/public/data/games/${castGameId}`);
+            gameListenerUnsubscribe = onSnapshot(castGameStateRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data() || {};
+                    const players = data.players || {};
+                    activePlayersMap = players;
+                    const winningCard = data.winningCard || null;
+                    const currentCallCard = data.currentCallCard || null;
+                    currentJudgeId = data.currentJudgeId || null;
+
+                    callCardPreviewEl.textContent = currentCallCard?.value
+                        ? `Prompt: ${currentCallCard.value}`
+                        : '';
+
+                    if (winningCard) {
+                        if (playerHandUnsubscribe) {
+                            playerHandUnsubscribe();
+                            playerHandUnsubscribe = null;
+                        }
+                        const resetButton = document.getElementById('reset-btn');
+                        if (resetButton) {
+                            resetButton.style.display = 'none';
+                        }
+
+                        const winnerKey = `${winningCard.submittedBy || ''}|${winningCard.value || ''}|${currentJudgeId || ''}`;
+                        renderWinnerView(winningCard, players);
+                        startNextRoundCountdown(winnerKey, userId === currentJudgeId);
+                        return;
+                    }
+
+                    clearNextRoundTimers();
+                    const resetButton = document.getElementById('reset-btn');
+                    if (resetButton) {
+                        resetButton.style.display = 'none';
+                    }
+
+                    if (userId === currentJudgeId) {
+                        hasSubmittedThisRound = false;
+                        if (playerHandUnsubscribe) {
+                            playerHandUnsubscribe();
+                            playerHandUnsubscribe = null;
+                        }
+                        renderJudgeView(data);
+                    } else {
+                        const cardsInPlay = Array.isArray(data.cardsInPlay) ? data.cardsInPlay : [];
+                        const mySubmittedCard = cardsInPlay.find((card) => card && card.submittedBy === userId) || null;
+
+                        if (mySubmittedCard) {
+                            hasSubmittedThisRound = true;
+                            if (playerHandUnsubscribe) {
+                                playerHandUnsubscribe();
+                                playerHandUnsubscribe = null;
+                            }
+                            const judgeName = players[currentJudgeId]?.userName || 'the Judge';
+                            renderWaitingForJudgeView(mySubmittedCard, judgeName);
+                        } else {
+                            hasSubmittedThisRound = false;
+                            if (!playerHandUnsubscribe) {
+                                const playerDocRef = doc(db, `/artifacts/${appId}/users/${userId}/playerData/hand`);
+                                playerHandUnsubscribe = onSnapshot(playerDocRef, async (handSnap) => {
+                                    if (hasSubmittedThisRound || userId === currentJudgeId) {
+                                        return;
+                                    }
+                                    if (handSnap.exists()) {
+                                        const currentHand = Array.isArray(handSnap.data().hand) ? handSnap.data().hand : [];
+                                        playerHand = currentHand;
+                                        if (currentHand.length < HAND_SIZE) {
+                                            await refillHandToFive();
+                                        } else {
+                                            renderPlayerHand(playerHand);
+                                        }
+                                    } else {
+                                        await refillHandToFive();
+                                    }
+                                });
+                            } else if (playerHand.length < HAND_SIZE) {
+                                refillHandToFive();
+                            } else {
+                                renderPlayerHand(playerHand);
+                            }
+                        }
+                    }
+                } else {
+                    callCardPreviewEl.textContent = '';
+                    handTitleEl.textContent = 'Your Hand (Player Screen)';
+                    playerHandEl.innerHTML = '<div class="card-placeholder">Game data not found.</div>';
+                }
+            }, (err) => {
+                console.error('Error listening to game state:', err);
+                showModal('Unable to connect to game state. Check console for Firestore permission or network errors.');
+            });
+        }
+
+        async function playCard(indexToPlay) {
+            if (!userId) {
+                showModal('Please wait for authentication to complete.');
+                return;
+            }
+
+            if (userId === currentJudgeId) {
+                showModal('You are the judge this round.');
+                return;
+            }
+
+            if (hasSubmittedThisRound || isSubmittingCard) {
+                return;
+            }
+
+            if (indexToPlay === -1 || !playerHand[indexToPlay]) {
+                showModal('No card selected. Please click a card to play it.');
+                return;
+            }
+
+            isSubmittingCard = true;
+            hasSubmittedThisRound = true;
+            let didAddCardToGame = false;
+
+            try {
+                const playerDocRef = doc(db, `/artifacts/${appId}/users/${userId}/playerData/hand`);
+                const playerDocSnap = await getDoc(playerDocRef);
+
+                if (!playerDocSnap.exists()) {
+                    hasSubmittedThisRound = false;
+                    showModal('Your hand is empty. Please refresh the page to start a new game.');
+                    return;
+                }
+
+                const playerData = playerDocSnap.data();
+                const hand = Array.isArray(playerData.hand) ? [...playerData.hand] : [];
+                const cardToPlay = hand[indexToPlay];
+
+                if (!cardToPlay) {
+                    hasSubmittedThisRound = false;
+                    showModal('The selected card is no longer in your hand.');
+                    return;
+                }
+
+                const castGameStateRef = doc(db, `/artifacts/${appId}/public/data/games/${castGameId}`);
+                const submittedCard = { ...cardToPlay, submittedBy: userId };
+
+                await updateDoc(castGameStateRef, {
+                    cardsInPlay: arrayUnion(submittedCard)
+                });
+                didAddCardToGame = true;
+
+                if (playerHandUnsubscribe) {
+                    playerHandUnsubscribe();
+                    playerHandUnsubscribe = null;
+                }
+
+                lastPlayedIndex = indexToPlay;
+                hand.splice(indexToPlay, 1);
+                playerHand = hand;
+                await updateDoc(playerDocRef, { hand });
+
+                selectedCardIndex = -1;
+                const judgeName = activePlayersMap[currentJudgeId]?.userName || 'the Judge';
+                renderWaitingForJudgeView(submittedCard, judgeName);
+            } catch (error) {
+                console.error('Error playing card:', error);
+                if (!didAddCardToGame) {
+                    hasSubmittedThisRound = false;
+                    showModal('Failed to submit your card. Please try again.');
+                    renderPlayerHand(playerHand);
+                }
+            } finally {
+                isSubmittingCard = false;
+            }
+        }
+
+        async function selectWinningCard(index) {
+            const castGameStateRef = doc(db, `/artifacts/${appId}/public/data/games/${castGameId}`);
+            const winnerCard = submittedAnswers[index];
+            if (!winnerCard) {
+                console.error('No winning card found at that index.');
+                return;
+            }
+            try {
+                const updates = { winningCard: winnerCard };
+                if (winnerCard.submittedBy && activePlayersMap[winnerCard.submittedBy]) {
+                    updates[`players.${winnerCard.submittedBy}.score`] = increment(1);
+                }
+                await updateDoc(castGameStateRef, updates);
+            } catch (error) {
+                console.error('Error selecting winning card:', error);
+                showModal('Failed to record the winning card.');
+            }
+        }
+
+        async function loadActiveDeckCards() {
+            const settingsDocRef = doc(db, `/artifacts/${appId}/public/data/games/${castGameId}/settings/decks`);
+            const settingsSnap = await getDoc(settingsDocRef);
+
+            const callDeckIds = settingsSnap.exists() && Array.isArray(settingsSnap.data()?.callDecks) && settingsSnap.data().callDecks.length > 0
+                ? settingsSnap.data().callDecks
+                : [customDeckId];
+            const responseDeckIds = settingsSnap.exists() && Array.isArray(settingsSnap.data()?.responseDecks) && settingsSnap.data().responseDecks.length > 0
+                ? settingsSnap.data().responseDecks
+                : [customDeckId];
+
+            const uniqueDeckIds = Array.from(new Set([...callDeckIds, ...responseDeckIds]));
+            const deckSnaps = await Promise.all(
+                uniqueDeckIds.map((id) => getDoc(doc(db, `/artifacts/${appId}/public/data/decks/${id}`)))
+            );
+
+            const deckMap = new Map();
+            uniqueDeckIds.forEach((id, idx) => {
+                deckMap.set(id, deckSnaps[idx].exists() ? (deckSnaps[idx].data()?.cards || []) : []);
+            });
+
+            let callCards = callDeckIds.flatMap((id) => (deckMap.get(id) || []).filter((c) => c.type === 'call'));
+            let responseCards = responseDeckIds.flatMap((id) => (deckMap.get(id) || []).filter((c) => c.type === 'response'));
+
+            // Fallback to Default Cards (and auto-seed if database has no decks yet)
+            if (callCards.length === 0 || responseCards.length === 0) {
+                const defaultRef = doc(db, `/artifacts/${appId}/public/data/decks/${customDeckId}`);
+                let defaultCards = deckMap.get(customDeckId);
+                if (!defaultCards || defaultCards.length === 0) {
+                    const defaultSnap = await getDoc(defaultRef);
+                    if (defaultSnap.exists() && Array.isArray(defaultSnap.data()?.cards) && defaultSnap.data().cards.length > 0) {
+                        defaultCards = defaultSnap.data().cards;
+                    } else {
+                        await setDoc(defaultRef, { cards: DEFAULT_CARDS });
+                        defaultCards = DEFAULT_CARDS;
+                    }
+                }
+                if (callCards.length === 0) {
+                    callCards = defaultCards.filter((c) => c.type === 'call');
+                }
+                if (responseCards.length === 0) {
+                    responseCards = defaultCards.filter((c) => c.type === 'response');
+                }
+            }
+
+            return { callCards, responseCards };
+        }
+
+        async function resetGame() {
+            if (!userId || isResettingRound) {
+                return;
+            }
+            isResettingRound = true;
+            try {
+                const castGameStateRef = doc(db, `/artifacts/${appId}/public/data/games/${castGameId}`);
+                const gameStateSnap = await getDoc(castGameStateRef);
+
+                if (!gameStateSnap.exists()) {
+                    return;
+                }
+
+                const gameData = gameStateSnap.data() || {};
+                if (!gameData.winningCard) {
+                    return;
+                }
+
+                const players = Object.keys(gameData.players || {});
+                const prevJudgeId = gameData.currentJudgeId;
+                let nextJudgeId = null;
+
+                if (players.length > 0) {
+                    const judgeIndex = players.indexOf(prevJudgeId);
+                    const nextIndex = (judgeIndex + 1) % players.length;
+                    nextJudgeId = players[nextIndex];
+                }
+
+                const { callCards, responseCards } = await loadActiveDeckCards();
+                if (callCards.length === 0) {
+                    showModal('The call card deck is empty. Please add cards in the Deck Editor.');
+                    return;
+                }
+                if (responseCards.length === 0) {
+                    showModal('The response card deck is empty. Please add cards in the Deck Editor.');
+                    return;
+                }
+                const newCallCard = callCards[Math.floor(Math.random() * callCards.length)];
+
+                await updateDoc(castGameStateRef, {
+                    cardsInPlay: [],
+                    currentCallCard: newCallCard,
+                    currentJudgeId: nextJudgeId,
+                    winningCard: null
+                });
+            } catch (error) {
+                console.error('Error resetting round:', error);
+                showModal('An error occurred while starting a new round.');
+            } finally {
+                isResettingRound = false;
+            }
+        }
+
+        function drawRandomCard(responseCards, existingHand) {
+            const existingValues = new Set(existingHand.map((card) => card?.value));
+            const uniqueCandidates = responseCards.filter((card) => card?.value && !existingValues.has(card.value));
+            const pool = uniqueCandidates.length > 0 ? uniqueCandidates : responseCards;
+            const picked = pool[Math.floor(Math.random() * pool.length)];
+            return { value: picked.value, type: picked.type || 'response' };
+        }
+
+        async function refillHandToFive() {
+            if (!userId || isRefillingHand || hasSubmittedThisRound || userId === currentJudgeId) {
+                return;
+            }
+            isRefillingHand = true;
+            const playerDocRef = doc(db, `/artifacts/${appId}/users/${userId}/playerData/hand`);
+            try {
+                const handSnap = await getDoc(playerDocRef);
+                const hand = handSnap.exists() && Array.isArray(handSnap.data()?.hand)
+                    ? [...handSnap.data().hand]
+                    : [];
+
+                if (hand.length >= HAND_SIZE) {
+                    playerHand = hand;
+                    if (!hasSubmittedThisRound && userId !== currentJudgeId) {
+                        renderPlayerHand(playerHand);
+                    }
+                    return;
+                }
+
+                const { responseCards } = await loadActiveDeckCards();
+                if (responseCards.length === 0) {
+                    showModal('The response card deck is empty! Please add cards to them in the Deck Editor.');
+                    return;
+                }
+
+                while (hand.length < HAND_SIZE) {
+                    const newCard = drawRandomCard(responseCards, hand);
+                    if (lastPlayedIndex >= 0 && lastPlayedIndex <= hand.length) {
+                        hand.splice(lastPlayedIndex, 0, newCard);
+                        lastPlayedIndex = -1;
+                    } else {
+                        hand.push(newCard);
+                    }
+                }
+
+                await setDoc(playerDocRef, { hand });
+                playerHand = hand;
+                if (!hasSubmittedThisRound && userId !== currentJudgeId) {
+                    renderPlayerHand(playerHand);
+                }
+            } catch (error) {
+                console.error('Error refilling hand:', error);
+                showModal('An error occurred while dealing cards. Check the console for details.');
+            } finally {
+                isRefillingHand = false;
+            }
+        }
+
+        async function dealInitialHand() {
+            await refillHandToFive();
+        }
+
+        async function saveUserName() {
+            const userNameInput = document.getElementById('user-id-input');
+            const userName = userNameInput.value.trim();
+            if (!userName) {
+                showModal('Please enter a username.');
+                return;
+            }
+            try {
+                const userProfileRef = doc(db, `/artifacts/${appId}/users/${userId}/profile/details`);
+                await setDoc(userProfileRef, { userName: userName }, { merge: true });
+                document.getElementById('user-id-display').textContent = `Welcome, ${userName}!`;
+                const castGameStateRef = doc(db, `/artifacts/${appId}/public/data/games/${castGameId}`);
+                await updateDoc(castGameStateRef, {
+                    [`players.${userId}.userName`]: userName
+                });
+            } catch (error) {
+                console.error('Error saving username:', error);
+                showModal('An error occurred while saving your username. Please check the console.');
+            }
+        }
+
+        async function leaveGame() {
+            if (!userId) {
+                showModal('Error: User not authenticated.');
+                return;
+            }
+            try {
+                clearNextRoundTimers();
+                if (gameListenerUnsubscribe) {
+                    gameListenerUnsubscribe();
+                    gameListenerUnsubscribe = null;
+                }
+                if (playerHandUnsubscribe) {
+                    playerHandUnsubscribe();
+                    playerHandUnsubscribe = null;
+                }
+
+                const castGameStateRef = doc(db, `/artifacts/${appId}/public/data/games/${castGameId}`);
+                const gameStateSnap = await getDoc(castGameStateRef);
+                if (gameStateSnap.exists()) {
+                    const players = gameStateSnap.data().players || {};
+                    const remainingIds = Object.keys(players).filter((id) => id !== userId);
+                    if (remainingIds.length === 0) {
+                        await deleteDoc(castGameStateRef);
+                        console.log('Last player left, game document deleted.');
+                    } else {
+                        const updates = {
+                            [`players.${userId}`]: deleteField()
+                        };
+                        if (gameStateSnap.data().currentJudgeId === userId) {
+                            updates.currentJudgeId = remainingIds[0];
+                        }
+                        await updateDoc(castGameStateRef, updates);
+                        console.log('Player left the game.');
+                    }
+                }
+                showModal('You have successfully left the game.');
+                setTimeout(() => {
+                    window.location.href = 'index.html';
+                }, 1500);
+            } catch (error) {
+                console.error('Error leaving game:', error);
+                showModal('An error occurred while leaving the game. Please check the console.');
+            }
+        }
+
+        function toggleUsernamePanel() {
+            const usernameInputPanel = document.getElementById('username-input-panel');
+            if (usernameInputPanel.classList.contains('max-h-0')) {
+                usernameInputPanel.classList.remove('max-h-0', 'opacity-0');
+                usernameInputPanel.classList.add('max-h-96', 'opacity-100');
+            } else {
+                usernameInputPanel.classList.remove('max-h-96', 'opacity-100');
+                usernameInputPanel.classList.add('max-h-0', 'opacity-0');
+            }
+        }
+
+        async function fetchNameComponents() {
+            const fallbackAdjectives = ["Silly", "Whimsical", "Fuzzy", "Dancing", "Majestic", "Jolly", "Mysterious", "Giggly", "Sparkling", "Cheesy"];
+            const fallbackNouns = ["Penguin", "Robot", "Dragon", "Banana", "Waffle", "Unicorn", "Noodle", "Ghost", "Tornado", "Spaghetti"];
+            try {
+                const adjectivesRef = doc(db, `/artifacts/${appId}/public/data/name_components/adjectives`);
+                const nounsRef = doc(db, `/artifacts/${appId}/public/data/name_components/nouns`);
+                const [adjectivesSnap, nounsSnap] = await Promise.all([getDoc(adjectivesRef), getDoc(nounsRef)]);
+
+                if (!adjectivesSnap.exists() || !nounsSnap.exists()) {
+                    await setDoc(adjectivesRef, { values: fallbackAdjectives });
+                    await setDoc(nounsRef, { values: fallbackNouns });
+                    return { adjectives: fallbackAdjectives, nouns: fallbackNouns };
+                }
+                return {
+                    adjectives: adjectivesSnap.data()?.values || fallbackAdjectives,
+                    nouns: nounsSnap.data()?.values || fallbackNouns
+                };
+            } catch (error) {
+                console.error('Error fetching name components:', error);
+                return { adjectives: fallbackAdjectives, nouns: fallbackNouns };
+            }
+        }
+
+        async function initializeGame() {
+            setLogLevel('error');
+            app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+
+            document.getElementById('user-id-display').addEventListener('click', toggleUsernamePanel);
+            document.getElementById('save-user-id').addEventListener('click', saveUserName);
+            document.getElementById('leave-game-btn').addEventListener('click', leaveGame);
+
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    userId = user.uid;
+                    try {
+                        const userProfileRef = doc(db, `/artifacts/${appId}/users/${userId}/profile/details`);
+                        let userProfileSnap = await getDoc(userProfileRef);
+                        if (!userProfileSnap.exists() || !userProfileSnap.data().userName) {
+                            const nameComponents = await fetchNameComponents();
+                            const randomAdjective = nameComponents.adjectives[Math.floor(Math.random() * nameComponents.adjectives.length)];
+                            const randomNoun = nameComponents.nouns[Math.floor(Math.random() * nameComponents.nouns.length)];
+                            const randomName = `${randomAdjective} ${randomNoun}`;
+                            await setDoc(userProfileRef, { userName: randomName, score: 0 });
+                            userProfileSnap = await getDoc(userProfileRef);
+                        }
+                        const userName = userProfileSnap.data().userName;
+
+                        document.getElementById('user-id-display').textContent = `Welcome, ${userName}!`;
+                        document.getElementById('user-id-input').value = userName;
+                        document.getElementById('save-user-id').disabled = false;
+
+                        const castGameStateRef = doc(db, `/artifacts/${appId}/public/data/games/${castGameId}`);
+                        let gameStateSnap = await getDoc(castGameStateRef);
+
+                        if (!gameStateSnap.exists()) {
+                            await setDoc(castGameStateRef, {
+                                players: {},
+                                currentJudgeId: null,
+                                currentCallCard: null,
+                                cardsInPlay: [],
+                                winningCard: null
+                            });
+                            gameStateSnap = await getDoc(castGameStateRef);
+                        }
+
+                        const players = gameStateSnap.data()?.players || {};
+                        if (!players[userId]) {
+                            await updateDoc(castGameStateRef, {
+                                [`players.${userId}`]: { userName: userName, score: 0 }
+                            });
+                        }
+
+                        if (!gameStateSnap.data()?.currentJudgeId) {
+                            await updateDoc(castGameStateRef, { currentJudgeId: userId });
+                        }
+
+                        if (!gameStateSnap.data()?.currentCallCard) {
+                            const { callCards } = await loadActiveDeckCards();
+                            if (callCards.length > 0) {
+                                const newCallCard = callCards[Math.floor(Math.random() * callCards.length)];
+                                await updateDoc(castGameStateRef, { currentCallCard: newCallCard });
+                            }
+                        }
+
+                        setupGameListeners();
+                        await dealInitialHand();
+
+                        // If a Cast session is already active, re-sync with authenticated userId
+                        if (castInitialized && window.cast?.framework) {
+                            const activeSession = cast.framework.CastContext.getInstance().getCurrentSession();
+                            if (activeSession) {
+                                syncGameWithCastSession(activeSession);
+                            }
+                        }
+                    } catch (err) {
+                        console.error('Error initializing authenticated game session:', err);
+                        showModal('Error loading game data from Firestore. Check console for details.');
+                    }
+                } else {
+                    try {
+                        await signInAnonymously(auth);
+                    } catch (authErr) {
+                        console.error('Authentication error:', authErr);
+                        showModal('Authentication failed. Check Firebase Anonymous Auth settings.');
+                    }
+                }
+            });
+        }
+
+        // Start Cast SDK bootstrap and Game initialization independently so non-Cast browsers (iOS/Firefox) also work!
+        setupCastBootstrap();
+        initializeGame();
+    </script>
+</body>
+</html>

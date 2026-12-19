@@ -1,0 +1,305 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures under
+// /artifacts/{appId} where appId == 'fillintheblank-88ae8':
+//
+// 1. Collection: /artifacts/{appId}/public/data/games/{gameId}
+//    Document ID: {gameId} (1..100 chars, e.g. 'game1')
+//    Fields:
+//      - players: map (required, <= 50 entries) - maps player uid -> { userName: string (1..60), score: number (0..100000) }
+//      - currentJudgeId: string | null (required, 1..128 chars when string) - uid of current round judge
+//      - currentCallCard: map | null (required) - { value: string (1..500), type: 'call' | 'response' }
+//      - cardsInPlay: list (required, <= 50 items) - list of submitted response cards { value: string (1..500), type?: 'call' | 'response', submittedBy: string (1..128) }
+//      - winningCard: map | null (required) - winning card map selected by the judge
+//
+// 2. Collection: /artifacts/{appId}/public/data/games/{gameId}/settings/{settingId}
+//    Document ID: 'decks'
+//    Fields:
+//      - responseDecks: list of strings (required, <= 100 items, each 1..100 chars)
+//      - callDecks: list of strings (required, <= 100 items, each 1..100 chars)
+//
+// 3. Collection: /artifacts/{appId}/public/data/decks/{deckId}
+//    Document ID: {deckId} (1..100 chars, e.g. 'Default Cards')
+//    Fields:
+//      - cards: list (required, <= 500 items) - items are { value: string (1..500), type: 'call' | 'response' }
+//
+// 4. Collection: /artifacts/{appId}/public/data/callCards/{deckId}
+//    Document ID: {deckId}
+//    Read-only legacy collection queried by settings.html
+//
+// 5. Collection: /artifacts/{appId}/public/data/name_components/{componentId}
+//    Document ID: 'adjectives' | 'nouns'
+//    Fields:
+//      - values: list of strings (required, <= 200 items, each 1..50 chars)
+//
+// 6. Collection: /artifacts/{appId}/users/{userId}/profile/{docId}
+//    Document ID: 'details'
+//    Fields:
+//      - userName: string (required, 1..60 chars) - display nickname (non-PII)
+//      - score: number (optional, 0..100000) - player score
+//
+// 7. Collection: /artifacts/{appId}/users/{userId}/playerData/{docId}
+//    Document ID: 'hand'
+//    Fields:
+//      - hand: list (required, <= 20 items) - player's dealt response cards { value: string (1..500), type: 'call' | 'response' }
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request targets the FITB.FUN application namespace
+    function isValidApp(appId) {
+      return appId == 'fillintheblank-88ae8';
+    }
+
+    // Check if the user is authenticated (including Firebase Anonymous Auth)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the user-scoped resource
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify UID field (when present) matches authenticated user on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Verify UID field (when present) is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate that all required fields exist on the resulting document
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only explicitly allowed fields
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Validate string type and length bounds
+    function isValidBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Validate list type and max item limit
+    function isValidList(val, maxSize) {
+      return val is list && val.size() <= maxSize;
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update rules)
+    // ===============================================================
+
+    // Validate a standard deck/hand card map: { value: string, type: 'call' | 'response' }
+    function isValidCard(card) {
+      return card is map &&
+        hasOnlyAllowedFields(card, ['value', 'type']) &&
+        hasRequiredFields(card, ['value', 'type']) &&
+        isValidBoundedString(card.value, 1, 500) &&
+        card.type in ['call', 'response'];
+    }
+
+    // Validate a submitted / winning card map: { value: string, type?: 'call' | 'response', submittedBy?: string }
+    function isValidPlayedCard(card) {
+      return card is map &&
+        hasOnlyAllowedFields(card, ['value', 'type', 'submittedBy']) &&
+        hasRequiredFields(card, ['value']) &&
+        isValidBoundedString(card.value, 1, 500) &&
+        (!('type' in card) || card.type in ['call', 'response']) &&
+        (!('submittedBy' in card) || isValidBoundedString(card.submittedBy, 1, 128));
+    }
+
+    // Validate a player entry inside game.players[uid]
+    function isValidPlayerEntry(entry) {
+      return entry is map &&
+        hasOnlyAllowedFields(entry, ['userName', 'score']) &&
+        (!('userName' in entry) || isValidBoundedString(entry.userName, 1, 60)) &&
+        (!('score' in entry) || (entry.score is number && entry.score >= 0 && entry.score <= 100000));
+    }
+
+    // Validate Game State document (/artifacts/{appId}/public/data/games/{gameId})
+    function isValidGameState(data) {
+      return hasOnlyAllowedFields(data, ['players', 'currentJudgeId', 'currentCallCard', 'cardsInPlay', 'winningCard']) &&
+        hasRequiredFields(data, ['players', 'currentJudgeId', 'currentCallCard', 'cardsInPlay', 'winningCard']) &&
+        data.players is map &&
+        data.players.size() <= 50 &&
+        (!(request.auth.uid in data.players) || isValidPlayerEntry(data.players[request.auth.uid])) &&
+        (data.currentJudgeId == null || isValidBoundedString(data.currentJudgeId, 1, 128)) &&
+        (data.currentCallCard == null || isValidCard(data.currentCallCard)) &&
+        isValidList(data.cardsInPlay, 50) &&
+        (data.cardsInPlay.size() == 0 || (
+          isValidPlayedCard(data.cardsInPlay[0]) &&
+          isValidPlayedCard(data.cardsInPlay[data.cardsInPlay.size() - 1])
+        )) &&
+        (data.winningCard == null || isValidPlayedCard(data.winningCard));
+    }
+
+    // Validate Game Deck Settings (/artifacts/{appId}/public/data/games/{gameId}/settings/decks)
+    function isValidGameDeckSettings(data) {
+      return hasOnlyAllowedFields(data, ['responseDecks', 'callDecks']) &&
+        hasRequiredFields(data, ['responseDecks', 'callDecks']) &&
+        isValidList(data.responseDecks, 100) &&
+        (data.responseDecks.size() == 0 || (
+          isValidBoundedString(data.responseDecks[0], 1, 100) &&
+          isValidBoundedString(data.responseDecks[data.responseDecks.size() - 1], 1, 100)
+        )) &&
+        isValidList(data.callDecks, 100) &&
+        (data.callDecks.size() == 0 || (
+          isValidBoundedString(data.callDecks[0], 1, 100) &&
+          isValidBoundedString(data.callDecks[data.callDecks.size() - 1], 1, 100)
+        ));
+    }
+
+    // Validate Card Deck (/artifacts/{appId}/public/data/decks/{deckId})
+    function isValidDeck(data) {
+      return hasOnlyAllowedFields(data, ['cards']) &&
+        hasRequiredFields(data, ['cards']) &&
+        isValidList(data.cards, 500) &&
+        (data.cards.size() == 0 || (
+          isValidCard(data.cards[0]) &&
+          isValidCard(data.cards[data.cards.size() - 1])
+        ));
+    }
+
+    // Validate Name Generator Component (/artifacts/{appId}/public/data/name_components/{componentId})
+    function isValidNameComponent(data) {
+      return hasOnlyAllowedFields(data, ['values']) &&
+        hasRequiredFields(data, ['values']) &&
+        isValidList(data.values, 200) &&
+        (data.values.size() == 0 || (
+          isValidBoundedString(data.values[0], 1, 50) &&
+          isValidBoundedString(data.values[data.values.size() - 1], 1, 50)
+        ));
+    }
+
+    // Validate User Profile (/artifacts/{appId}/users/{userId}/profile/details)
+    function isValidUserProfile(data) {
+      return hasOnlyAllowedFields(data, ['userName', 'score']) &&
+        hasRequiredFields(data, ['userName']) &&
+        isValidBoundedString(data.userName, 1, 60) &&
+        (!('score' in data) || (data.score is number && data.score >= 0 && data.score <= 100000));
+    }
+
+    // Validate Player Hand (/artifacts/{appId}/users/{userId}/playerData/hand)
+    function isValidPlayerHand(data) {
+      return hasOnlyAllowedFields(data, ['hand']) &&
+        hasRequiredFields(data, ['hand']) &&
+        isValidList(data.hand, 20) &&
+        (data.hand.size() == 0 || (
+          isValidCard(data.hand[0]) &&
+          isValidCard(data.hand[data.hand.size() - 1])
+        ));
+    }
+
+    // ===============================================================
+    // Collection & Document Match Rules
+    // ===============================================================
+
+    match /artifacts/{appId} {
+
+      // 1. Active Game Room State
+      match /public/data/games/{gameId} {
+        allow read: if isValidApp(appId) && isAuthenticated();
+        allow create: if isValidApp(appId) &&
+          isAuthenticated() &&
+          isValidBoundedString(gameId, 1, 100) &&
+          uidUnchanged() &&
+          isValidGameState(request.resource.data);
+        allow update: if isValidApp(appId) &&
+          isAuthenticated() &&
+          isValidBoundedString(gameId, 1, 100) &&
+          uidNotModified() &&
+          isValidGameState(request.resource.data);
+        allow delete: if isValidApp(appId) && isAuthenticated();
+
+        // 2. Per-Game Deck Selection Settings
+        match /settings/{settingId} {
+          allow read: if isValidApp(appId) && isAuthenticated();
+          allow create, update: if isValidApp(appId) &&
+            isAuthenticated() &&
+            isValidBoundedString(gameId, 1, 100) &&
+            settingId == 'decks' &&
+            isValidGameDeckSettings(request.resource.data);
+          allow delete: if false;
+        }
+      }
+
+      // 3. Shared Card Decks
+      match /public/data/decks/{deckId} {
+        allow read: if isValidApp(appId) && isAuthenticated();
+        allow create, update: if isValidApp(appId) &&
+          isAuthenticated() &&
+          isValidBoundedString(deckId, 1, 100) &&
+          isValidDeck(request.resource.data);
+        allow delete: if isValidApp(appId) &&
+          isAuthenticated() &&
+          isValidBoundedString(deckId, 1, 100);
+      }
+
+      // Legacy Call Cards Collection (read by settings.html)
+      match /public/data/callCards/{deckId} {
+        allow read: if isValidApp(appId) && isAuthenticated();
+        allow write: if false;
+      }
+
+      // 4. Random Name Generator Word Lists
+      match /public/data/name_components/{componentId} {
+        allow read: if isValidApp(appId) && isAuthenticated();
+        allow create, update: if isValidApp(appId) &&
+          isAuthenticated() &&
+          componentId in ['adjectives', 'nouns'] &&
+          isValidNameComponent(request.resource.data);
+        allow delete: if false;
+      }
+
+      // 5. Private User Profile
+      match /users/{userId}/profile/{docId} {
+        allow read: if isValidApp(appId) && isOwner(userId);
+        allow create: if isValidApp(appId) &&
+          isOwner(userId) &&
+          docId == 'details' &&
+          uidUnchanged() &&
+          isValidUserProfile(request.resource.data);
+        allow update: if isValidApp(appId) &&
+          isOwner(userId) &&
+          docId == 'details' &&
+          uidNotModified() &&
+          isValidUserProfile(request.resource.data);
+        allow delete: if false;
+      }
+
+      // 6. Player Hand (owner-only read; authenticated write for Judge round-reset dealing)
+      match /users/{userId}/playerData/{docId} {
+        allow read: if isValidApp(appId) && isOwner(userId);
+        allow create, update: if isValidApp(appId) &&
+          isAuthenticated() &&
+          isValidBoundedString(userId, 1, 128) &&
+          docId == 'hand' &&
+          isValidPlayerHand(request.resource.data);
+        allow delete: if isValidApp(appId) && isOwner(userId);
+      }
+    }
+
+    // 7. Default Deny for all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

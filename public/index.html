@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome to FITB.FUN</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a1a1a;
+            color: #e0e0e0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+        .container {
+            max-width: 600px;
+            width: 100%;
+            padding: 2rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            background-color: #2d2d2d;
+            border-radius: 1rem;
+        }
+        .btn {
+            display: inline-block;
+            font-weight: bold;
+            padding: 0.75rem 2rem;
+            border-radius: 9999px;
+            text-decoration: none;
+            transition: transform 0.2s, background-color 0.2s;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 10px rgba(0, 0, 0, 0.15);
+        }
+        .btn-primary {
+            background-color: #008080;
+            color: white;
+        }
+        .btn-primary:hover {
+            background-color: #006666;
+        }
+        .btn-secondary {
+            background-color: #2d2d2d;
+            color: #ff7f50;
+            border: 2px solid #ff7f50;
+        }
+        .btn-secondary:hover {
+            background-color: #ff7f50;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container flex flex-col items-center gap-8">
+        <h1 class="text-5xl font-extrabold" style="color: #008080;">Welcome to FITB.FUN</h1>
+        <p class="text-lg text-gray-400 max-w-sm">
+            Ready to play? Join a game or create your own custom decks.
+        </p>
+        <div class="flex flex-col sm:flex-row flex-wrap justify-center gap-4">
+            <a href="sender.html" class="btn btn-primary">
+                Play Game
+            </a>
+            <a href="DeckEditor.html" class="btn btn-secondary">
+                Edit Decks
+            </a>
+            <a href="settings.html" class="btn btn-secondary">
+                Deck Settings
+            </a>
+        </div>
+    </div>
+</body>
+</html>

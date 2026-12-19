@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FITB.FUN — Deck Settings</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='14' y='8' width='36' height='46' rx='8' fill='%23ff6b4a' transform='rotate(-10 32 31)'/%3E%3Crect x='16' y='10' width='36' height='46' rx='8' fill='%23fffdf7' stroke='%2314b8a6' stroke-width='4' transform='rotate(6 34 33)'/%3E%3Crect x='24' y='34' width='20' height='5' rx='2.5' fill='%23fbbf24' transform='rotate(6 34 33)'/%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4 sm:p-8">
+  <main class="glass-panel max-w-6xl w-full p-6 sm:p-8">
+    <header class="flex flex-wrap justify-between items-center gap-4 mb-5">
+      <a href="index.html" class="brand-logo text-2xl sm:text-3xl">
+        <svg viewBox="0 0 64 64" class="brand-icon" aria-hidden="true">
+          <rect x="14" y="8" width="36" height="46" rx="8" fill="#ff6b4a" transform="rotate(-10 32 31)" />
+          <rect x="16" y="10" width="36" height="46" rx="8" fill="#fffdf7" stroke="#14b8a6" stroke-width="4" transform="rotate(6 34 33)" />
+          <rect x="24" y="34" width="20" height="5" rx="2.5" fill="#fbbf24" transform="rotate(6 34 33)" />
+        </svg>
+        <span class="brand-wordmark">Deck Settings</span>
+      </a>
+      <nav class="flex flex-wrap gap-2.5">
+        <a href="index.html" class="btn-3d btn-ghost btn-sm">Home</a>
+        <a href="DeckEditor.html" class="btn-3d btn-coral btn-sm">Edit Decks</a>
+        <a href="sender.html" class="btn-3d btn-teal btn-sm">Play Game</a>
+      </nav>
+    </header>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <span id="room-label" class="pill pill-teal">Room: game1</span>
+        <span id="selection-summary" class="pill text-xs">Loading packs...</span>
+      </div>
+      <div class="flex gap-2">
+        <button id="select-all-btn" type="button" class="btn-3d btn-ghost btn-sm">Select All</button>
+        <button id="clear-all-btn" type="button" class="btn-3d btn-ghost btn-sm">Clear All</button>
+      </div>
+    </div>
+
+    <div id="pack-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <p class="text-slate-400 italic col-span-full text-center py-8">Loading card packs...</p>
+    </div>
+
+    <div class="flex justify-center mt-8">
+      <button id="save-settings-btn" type="button" class="btn-3d btn-teal text-lg px-10">
+        Save Deck Settings
+      </button>
+    </div>
+  </main>
+
+  <footer class="site-credit">Created by Nick Salve with help from Gemini</footer>
+
+  <div id="modal" class="modal hidden">
+    <div class="modal-content">
+      <p id="modal-message" class="text-lg font-semibold mb-5"></p>
+      <button id="modal-close-btn" type="button" class="btn-3d btn-teal btn-sm px-8">OK</button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/settings.ts"></script>
+</body>
+</html>

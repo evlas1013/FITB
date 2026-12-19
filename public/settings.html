@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FITB.FUN - Game Deck Settings</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a1a1a;
+            color: #e0e0e0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            padding: 1.5rem;
+        }
+        .container {
+            max-width: 850px;
+            width: 100%;
+            padding: 2rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+            background-color: #2d2d2d;
+            border-radius: 1rem;
+        }
+        .deck-section {
+            background-color: #1f1f1f;
+            border: 1px solid #444;
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+        }
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .modal-content {
+            background-color: #2d2d2d;
+            color: #e0e0e0;
+            padding: 2rem;
+            border-radius: 1rem;
+            text-align: center;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="flex flex-wrap justify-between items-center mb-6 gap-4">
+            <h1 class="text-3xl sm:text-4xl font-bold" style="color: #008080;">Game Deck Settings</h1>
+            <div class="flex gap-3 text-sm font-semibold">
+                <a href="index.html" class="px-4 py-2 rounded-full border border-gray-500 text-gray-300 hover:bg-gray-700 transition">Home</a>
+                <a href="DeckEditor.html" class="px-4 py-2 rounded-full border border-[#ff7f50] text-[#ff7f50] hover:bg-[#ff7f50] hover:text-white transition">Edit Decks</a>
+                <a href="sender.html" class="px-4 py-2 rounded-full bg-[#008080] text-white hover:bg-[#006666] transition">Play Game</a>
+            </div>
+        </div>
+
+        <p id="room-label" class="text-sm text-gray-400 mb-6">Configuring active decks for Game ID: game1</p>
+
+        <div class="flex flex-col md:flex-row gap-8">
+            <!-- Response Decks -->
+            <div class="md:w-1/2 deck-section">
+                <h2 class="text-2xl font-bold mb-4" style="color: #008080;">Response Cards</h2>
+                <div id="response-deck-list" class="space-y-3">
+                    <p class="text-gray-400 italic">Loading decks...</p>
+                </div>
+            </div>
+
+            <!-- Call Decks -->
+            <div class="md:w-1/2 deck-section">
+                <h2 class="text-2xl font-bold mb-4" style="color: #ff7f50;">Call Cards</h2>
+                <div id="call-deck-list" class="space-y-3">
+                    <p class="text-gray-400 italic">Loading decks...</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex justify-center mt-8">
+            <button id="save-settings-btn" class="bg-[#008080] text-white font-bold py-3 px-8 rounded-full shadow-lg hover:bg-[#006666] transition duration-300 transform hover:scale-105">
+                Save Deck Settings
+            </button>
+        </div>
+    </div>
+
+    <!-- Custom Modal for Alerts -->
+    <div id="modal" class="modal hidden">
+        <div class="modal-content rounded-xl p-8 max-w-sm mx-auto shadow-2xl">
+            <p id="modal-message" class="text-lg font-semibold mb-4"></p>
+            <button id="modal-close-btn" class="bg-[#008080] text-white px-6 py-2 rounded-full hover:bg-[#006666] transition">OK</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDocs, collection, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { firebaseConfig, APP_ID as appId } from "./firebase-config.js";
+
+        let app, db, auth;
+        const urlParams = new URLSearchParams(window.location.search);
+        const castGameId = (urlParams.get('gameId') || 'game1').trim() || 'game1';
+
+        const roomLabelEl = document.getElementById('room-label');
+        const responseDeckListEl = document.getElementById('response-deck-list');
+        const callDeckListEl = document.getElementById('call-deck-list');
+        const saveSettingsBtn = document.getElementById('save-settings-btn');
+        const modal = document.getElementById('modal');
+        const modalMessage = document.getElementById('modal-message');
+        const modalCloseBtn = document.getElementById('modal-close-btn');
+
+        roomLabelEl.textContent = `Configuring active decks for Game ID: ${castGameId}`;
+
+        function showModal(message) {
+            modalMessage.textContent = message;
+            modal.classList.remove('hidden');
+        }
+
+        modalCloseBtn.addEventListener('click', () => {
+            modal.classList.add('hidden');
+        });
+
+        async function initializeFirebase() {
+            try {
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                await signInAnonymously(auth);
+                await fetchAndRenderDecks();
+            } catch (error) {
+                console.error("Error initializing Firebase:", error);
+                showModal("An error occurred during Firebase initialization. Check the console for details.");
+            }
+        }
+
+        async function fetchAndRenderDecks() {
+            try {
+                const decksRef = collection(db, `/artifacts/${appId}/public/data/decks`);
+                const settingsDocRef = doc(db, `/artifacts/${appId}/public/data/games/${castGameId}/settings/decks`);
+
+                const [decksSnapshot, settingsDocSnap] = await Promise.all([
+                    getDocs(decksRef),
+                    getDoc(settingsDocRef)
+                ]);
+
+                const hasSavedSettings = settingsDocSnap.exists();
+                const selectedSettings = hasSavedSettings
+                    ? settingsDocSnap.data()
+                    : { responseDecks: ['Default Cards'], callDecks: ['Default Cards'] };
+
+                renderDeckCheckboxes(
+                    responseDeckListEl,
+                    decksSnapshot.docs,
+                    Array.isArray(selectedSettings.responseDecks) ? selectedSettings.responseDecks : [],
+                    'response'
+                );
+                renderDeckCheckboxes(
+                    callDeckListEl,
+                    decksSnapshot.docs,
+                    Array.isArray(selectedSettings.callDecks) ? selectedSettings.callDecks : [],
+                    'call'
+                );
+            } catch (error) {
+                console.error("Error fetching decks:", error);
+                showModal("An error occurred while fetching decks. Check console for details.");
+            }
+        }
+
+        function renderDeckCheckboxes(container, docs, selectedIds, cardType) {
+            container.innerHTML = '';
+            if (docs.length === 0) {
+                const emptyP = document.createElement('p');
+                emptyP.className = 'text-gray-400 italic';
+                emptyP.textContent = 'No decks found. Open Deck Editor to seed Default Cards or create a custom deck.';
+                container.appendChild(emptyP);
+                return;
+            }
+
+            docs.forEach((deckDoc) => {
+                const cards = Array.isArray(deckDoc.data()?.cards) ? deckDoc.data().cards : [];
+                const count = cards.filter((c) => c.type === cardType).length;
+                const isChecked = selectedIds.includes(deckDoc.id);
+                const inputId = `${cardType}-${deckDoc.id}`;
+
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between bg-[#2d2d2d] px-3 py-2 rounded-lg';
+
+                const left = document.createElement('div');
+                left.className = 'flex items-center space-x-3';
+
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.id = inputId;
+                checkbox.value = deckDoc.id;
+                checkbox.checked = isChecked;
+                checkbox.className = 'w-4 h-4 rounded accent-[#008080]';
+
+                const label = document.createElement('label');
+                label.htmlFor = inputId;
+                label.className = 'text-gray-200 font-medium cursor-pointer';
+                label.textContent = deckDoc.id;
+
+                left.appendChild(checkbox);
+                left.appendChild(label);
+
+                const badge = document.createElement('span');
+                badge.className = 'text-xs text-gray-400';
+                badge.textContent = `${count} card${count === 1 ? '' : 's'}`;
+
+                row.appendChild(left);
+                row.appendChild(badge);
+                container.appendChild(row);
+            });
+        }
+
+        async function saveDeckSettings() {
+            try {
+                const responseCheckboxes = responseDeckListEl.querySelectorAll('input[type="checkbox"]:checked');
+                const callCheckboxes = callDeckListEl.querySelectorAll('input[type="checkbox"]:checked');
+
+                const selectedResponseDecks = Array.from(responseCheckboxes).map((cb) => cb.value);
+                const selectedCallDecks = Array.from(callCheckboxes).map((cb) => cb.value);
+
+                if (selectedResponseDecks.length === 0 || selectedCallDecks.length === 0) {
+                    showModal("Please select at least one Response deck and one Call deck.");
+                    return;
+                }
+
+                const settingsDocRef = doc(db, `/artifacts/${appId}/public/data/games/${castGameId}/settings/decks`);
+                await setDoc(settingsDocRef, {
+                    responseDecks: selectedResponseDecks,
+                    callDecks: selectedCallDecks
+                });
+
+                showModal("Deck settings saved successfully!");
+            } catch (error) {
+                console.error("Error saving settings:", error);
+                showModal("An error occurred while saving settings. Check console for details.");
+            }
+        }
+
+        saveSettingsBtn.addEventListener('click', saveDeckSettings);
+        initializeFirebase();
+    </script>
+</body>
+</html>
