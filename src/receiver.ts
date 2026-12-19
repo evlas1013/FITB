@@ -7,17 +7,29 @@ import {
   doc,
   getDoc,
   onSnapshot,
+  setDoc,
   updateDoc,
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
   CAST_NAMESPACE,
+  DEFAULT_DECK_ID,
   EARLY_JUDGE_DELAY_SECONDS,
+  HAND_SIZE,
   NEXT_ROUND_DELAY_SECONDS,
   PUBLIC_BASE_URL,
 } from './config/firebase-config';
-import type { GameState, PlayersMap } from './types/game';
-import { gameDocPath, initFirebaseServices } from './utils/firebase-client';
+import type { GameDeckSettings, GameState, PlayersMap, SubmittedCard } from './types/game';
+import {
+  computeNextJudgeState,
+  drawCallCardWithDiscard,
+  drawResponseCardsWithDiscard,
+  gameDeckSettingsPath,
+  gameDocPath,
+  initFirebaseServices,
+  loadActiveDeckCards,
+  userHandPath,
+} from './utils/firebase-client';
 import {
   createCardInnerElement,
   getRequiredElement,
@@ -39,6 +51,9 @@ let isCastRuntime = false;
 let activeGameId = initialGameResolution.gameId;
 let hasExplicitActiveGame = initialGameResolution.source !== 'default';
 let gameUnsubscribe: Unsubscribe | null = null;
+let deckSettingsUnsubscribe: Unsubscribe | null = null;
+let lastSeenDeckKey: string | null = null;
+let hasActivePlayersInRoom = false;
 let toastTimeout: number | null = null;
 let countdownInterval: number | null = null;
 let activeWinnerKey: string | null = null;
@@ -47,7 +62,8 @@ let activeRoundKey: string | null = null;
 let roundStartedAtMs: number | null = null;
 let hasUnlockedEarlyJudgingForRound = false;
 let revealedRoundKey: string | null = null;
-let revealTimerId: number | null = null;
+let revealedShuffledOrder: SubmittedCard[] | null = null;
+let revealTimerIds: number[] = [];
 
 const callCardTextEl = getRequiredElement<HTMLElement>('call-card-text');
 const submittedCardsContainer = getRequiredElement<HTMLElement>('submitted-cards-container');
@@ -64,6 +80,15 @@ const roomCodeHintEl = getRequiredElement<HTMLElement>('room-code-hint');
 const roomCodeForm = getRequiredElement<HTMLFormElement>('room-code-form');
 const roomCodeInput = getRequiredElement<HTMLInputElement>('room-code-input');
 const roomCodeCancelBtn = getRequiredElement<HTMLButtonElement>('room-code-cancel');
+const resetGameControlsEl = getRequiredElement<HTMLElement>('reset-game-controls');
+const resetGameBtn = getRequiredElement<HTMLButtonElement>('reset-game-btn');
+const resetGameConfirmEl = getRequiredElement<HTMLElement>('reset-game-confirm');
+const resetGameConfirmBtn = getRequiredElement<HTMLButtonElement>('reset-game-confirm-btn');
+const resetGameCancelBtn = getRequiredElement<HTMLButtonElement>('reset-game-cancel-btn');
+const deckBadgesContainerEl = getRequiredElement<HTMLElement>('deck-badges-container');
+const deckRefreshBannerEl = getRequiredElement<HTMLElement>('deck-refresh-banner');
+const deckRefreshConfirmBtn = getRequiredElement<HTMLButtonElement>('deck-refresh-confirm-btn');
+const deckRefreshDismissBtn = getRequiredElement<HTMLButtonElement>('deck-refresh-dismiss-btn');
 const joinQrImgEl = getRequiredElement<HTMLImageElement>('join-qr-img');
 const joinQrRoomEl = getRequiredElement<HTMLElement>('join-qr-room');
 const tvToastEl = getRequiredElement<HTMLElement>('tv-toast');
@@ -128,10 +153,51 @@ function stopRoundEarlyJudgeTimer(): void {
 }
 
 function clearRevealTimer(): void {
-  if (revealTimerId !== null) {
-    window.clearTimeout(revealTimerId);
-    revealTimerId = null;
+  revealTimerIds.forEach((id) => window.clearTimeout(id));
+  revealTimerIds = [];
+}
+
+function shuffleArray<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j]!, copy[i]!];
   }
+  if (copy.length >= 2 && copy.every((item, idx) => item === items[idx])) {
+    [copy[0], copy[1]] = [copy[1]!, copy[0]!];
+  }
+  return copy;
+}
+
+function animateCardGridSwap(gridEl: HTMLElement, nextOrder: HTMLElement[]): void {
+  const firstRects = new Map<HTMLElement, DOMRect>();
+  Array.from(gridEl.children).forEach((child) => {
+    const el = child as HTMLElement;
+    firstRects.set(el, el.getBoundingClientRect());
+  });
+
+  nextOrder.forEach((el) => {
+    gridEl.appendChild(el);
+  });
+
+  nextOrder.forEach((el, idx) => {
+    const first = firstRects.get(el);
+    if (!first) return;
+    const last = el.getBoundingClientRect();
+    const dx = first.left - last.left;
+    const dy = first.top - last.top;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+    const tilt = idx % 2 === 0 ? 4 : -4;
+    el.style.transition = 'none';
+    el.style.transform = `translate3d(${dx}px, ${dy}px, 0) rotate(${tilt}deg)`;
+  });
+
+  void gridEl.offsetWidth;
+
+  nextOrder.forEach((el) => {
+    el.style.transition = 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)';
+    el.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
+  });
 }
 
 function getEarlyJudgeRemainingSeconds(): number {
@@ -221,6 +287,8 @@ function initializeCastReceiver(): void {
     castReceiverContext.addEventListener(framework.system.EventType.READY, () => {
       isCastRuntime = true;
       roomCodeHintEl.classList.add('hidden');
+      resetGameControlsEl.classList.add('hidden');
+      deckRefreshBannerEl.classList.add('hidden');
       setCastApplicationState(`FITB.FUN - Room ${activeGameId}`);
       // Announce current room so connected senders immediately re-sync if mismatched.
       broadcastToSenders({
@@ -312,7 +380,16 @@ async function kickPlayer(playerId: string, displayName: string): Promise<void> 
         updates.cardsInPlay = filteredCards;
       }
       if (data.currentJudgeId === playerId) {
-        updates.currentJudgeId = remainingIds[0];
+        const { nextJudgeId, nextJudgeQueue } = computeNextJudgeState(
+          players,
+          data.judgeQueue,
+          playerId,
+          [playerId]
+        );
+        updates.currentJudgeId = nextJudgeId;
+        updates.judgeQueue = nextJudgeQueue;
+      } else if (Array.isArray(data.judgeQueue)) {
+        updates.judgeQueue = data.judgeQueue.filter((id) => id !== playerId);
       }
       if (data.winningCard?.submittedBy === playerId) {
         updates.winningCard = null;
@@ -411,6 +488,107 @@ function renderPlayers(
   });
 }
 
+function renderSelectedDeckBadges(packNames: string[]): void {
+  deckBadgesContainerEl.textContent = '';
+
+  packNames.forEach((deckName) => {
+    const cardEl = document.createElement('div');
+    cardEl.className = 'tv-deck-card';
+    cardEl.title = `Active pack: ${deckName}`;
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'truncate';
+    nameEl.textContent = deckName;
+
+    cardEl.appendChild(nameEl);
+    deckBadgesContainerEl.appendChild(cardEl);
+  });
+}
+
+function setupDeckSettingsListener(gameId: string): void {
+  deckSettingsUnsubscribe?.();
+  deckSettingsUnsubscribe = null;
+  lastSeenDeckKey = null;
+  deckRefreshBannerEl.classList.add('hidden');
+
+  deckSettingsUnsubscribe = onSnapshot(
+    doc(db, gameDeckSettingsPath(gameId)),
+    (settingsSnap) => {
+      const data = settingsSnap.exists()
+        ? (settingsSnap.data() as Partial<GameDeckSettings>)
+        : undefined;
+      const callDecks = Array.isArray(data?.callDecks) ? data.callDecks : [];
+      const responseDecks = Array.isArray(data?.responseDecks) ? data.responseDecks : [];
+      const combinedPacks = Array.from(new Set([...callDecks, ...responseDecks]));
+      const activePacks = combinedPacks.length > 0 ? combinedPacks : [DEFAULT_DECK_ID];
+
+      renderSelectedDeckBadges(activePacks);
+
+      const nextKey = JSON.stringify(activePacks);
+      if (lastSeenDeckKey !== null && nextKey !== lastSeenDeckKey) {
+        if (!isCastRuntime && hasActivePlayersInRoom) {
+          deckRefreshBannerEl.classList.remove('hidden');
+        }
+      }
+      lastSeenDeckKey = nextKey;
+    },
+    (err) => {
+      console.warn('Deck settings listener error on receiver:', err);
+      renderSelectedDeckBadges([DEFAULT_DECK_ID]);
+    }
+  );
+}
+
+async function refreshAllHandsAndCall(): Promise<void> {
+  if (isCastRuntime) return;
+  deckRefreshConfirmBtn.disabled = true;
+  deckRefreshDismissBtn.disabled = true;
+  try {
+    const gameRef = doc(db, gameDocPath(activeGameId));
+    const gameSnap = await getDoc(gameRef);
+    if (!gameSnap.exists()) {
+      deckRefreshBannerEl.classList.add('hidden');
+      showTvStatus('No active game in this room.', 3000);
+      return;
+    }
+
+    const gameData = gameSnap.data() as Partial<GameState>;
+    const playerIds = Object.keys(gameData.players ?? {});
+    const { callCards, responseCards } = await loadActiveDeckCards(db, activeGameId);
+
+    if (callCards.length === 0 || responseCards.length === 0) {
+      showTvStatus('Selected decks must have both call and response cards.', 4500);
+      return;
+    }
+
+    for (const playerId of playerIds) {
+      const freshHand = await drawResponseCardsWithDiscard(
+        db,
+        activeGameId,
+        responseCards,
+        HAND_SIZE,
+        []
+      );
+      await setDoc(doc(db, userHandPath(playerId)), { hand: freshHand });
+    }
+
+    await drawCallCardWithDiscard(db, activeGameId, callCards, {
+      cardsInPlay: [],
+      winningCard: null,
+      earlyJudgingUnlocked: false,
+    });
+
+    deckRefreshBannerEl.classList.add('hidden');
+    showTvStatus('Refreshed all player hands & call card!', 3500);
+  } catch (error) {
+    console.error('Error refreshing hands and call card:', error);
+    showTvStatus('Could not refresh hands and call card.', 4500);
+  } finally {
+    deckRefreshConfirmBtn.disabled = false;
+    deckRefreshDismissBtn.disabled = false;
+  }
+}
+
 function setupGameListener(gameId: string, persistSession = true): void {
   activeGameId = gameId;
   if (persistSession) {
@@ -420,6 +598,7 @@ function setupGameListener(gameId: string, persistSession = true): void {
   roomCodeDisplayEl.textContent = activeGameId;
   void updateJoinQrCode(activeGameId);
   setCastApplicationState(`FITB.FUN - Room ${activeGameId}`);
+  setupDeckSettingsListener(activeGameId);
 
   gameUnsubscribe?.();
   gameUnsubscribe = null;
@@ -428,6 +607,10 @@ function setupGameListener(gameId: string, persistSession = true): void {
     doc(db, gameDocPath(activeGameId)),
     (docSnap) => {
       if (!docSnap.exists()) {
+        hasActivePlayersInRoom = false;
+        deckRefreshBannerEl.classList.add('hidden');
+        resetGameBtn.disabled = true;
+        setResetConfirmOpen(false);
         stopWinnerCountdown();
         stopRoundEarlyJudgeTimer();
         clearRevealTimer();
@@ -435,12 +618,14 @@ function setupGameListener(gameId: string, persistSession = true): void {
         roundStartedAtMs = null;
         hasUnlockedEarlyJudgingForRound = false;
         revealedRoundKey = null;
+        revealedShuffledOrder = null;
         callCardTextEl.textContent = 'Waiting for players to join...';
         submittedCardsContainer.classList.remove('hidden');
         submittedCardsContainer.textContent = '';
         const waiting = document.createElement('div');
         waiting.className = 'text-xl text-slate-300 italic mt-4';
-        waiting.textContent = 'Open FITB.FUN on your phone to start the party!';
+        waiting.textContent =
+          'Open FITB.FUN on your phone or scan the QR code to start the party!';
         submittedCardsContainer.appendChild(waiting);
         winnerDisplayEl.classList.add('hidden');
         winnerDisplayEl.classList.remove('flex');
@@ -448,8 +633,10 @@ function setupGameListener(gameId: string, persistSession = true): void {
         return;
       }
 
+      resetGameBtn.disabled = false;
       const data = docSnap.data() as Partial<GameState>;
       const players: PlayersMap = data.players ?? {};
+      hasActivePlayersInRoom = Object.keys(players).length > 0;
       const currentJudgeId = data.currentJudgeId ?? null;
       const currentCallCard = data.currentCallCard ?? null;
       const submittedAnswers = Array.isArray(data.cardsInPlay) ? data.cardsInPlay : [];
@@ -467,6 +654,7 @@ function setupGameListener(gameId: string, persistSession = true): void {
         roundStartedAtMs = null;
         hasUnlockedEarlyJudgingForRound = false;
         revealedRoundKey = null;
+        revealedShuffledOrder = null;
         submittedCardsContainer.classList.add('hidden');
         winnerDisplayEl.classList.remove('hidden');
         winnerDisplayEl.classList.add('flex');
@@ -524,27 +712,36 @@ function setupGameListener(gameId: string, persistSession = true): void {
             roundStartedAtMs = Date.now();
             hasUnlockedEarlyJudgingForRound = isUnlocked;
             revealedRoundKey = null;
+            revealedShuffledOrder = null;
           } else if (isUnlocked) {
             hasUnlockedEarlyJudgingForRound = true;
           }
         }
 
         if (submittedAnswers.length > 0) {
+          const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
           const shouldAnimateShuffleThenReveal =
             allSubmitted && revealedRoundKey !== currentRoundKey;
 
           if (shouldAnimateShuffleThenReveal) {
             revealedRoundKey = currentRoundKey;
+            revealedShuffledOrder = shuffleArray(submittedAnswers);
             clearRevealTimer();
           }
 
+          const displayCards =
+            allSubmitted && revealedRoundKey === currentRoundKey && revealedShuffledOrder
+              ? revealedShuffledOrder
+              : submittedAnswers;
+
           const heading = document.createElement('h2');
           heading.className = 'text-sm font-bold font-display text-teal-300 mb-1.5 shrink-0';
-          heading.textContent = shouldAnimateShuffleThenReveal
-            ? 'Shuffling Cards...'
-            : allSubmitted
-              ? `Submitted Cards (${submittedAnswers.length}) — Judge's Pick!`
-              : `Submitted Cards (${submittedAnswers.length}/${nonJudgeIds.length || submittedAnswers.length}) — Face Down`;
+          heading.textContent =
+            shouldAnimateShuffleThenReveal && !prefersReducedMotion
+              ? 'Shuffling Cards...'
+              : allSubmitted
+                ? `Submitted Cards (${submittedAnswers.length}) — Judge's Pick!`
+                : `Submitted Cards (${submittedAnswers.length}/${nonJudgeIds.length || submittedAnswers.length}) — Face Down`;
           submittedCardsContainer.appendChild(heading);
 
           const count = submittedAnswers.length;
@@ -574,42 +771,69 @@ function setupGameListener(gameId: string, persistSession = true): void {
             return back;
           };
 
-          submittedAnswers.forEach((card, idx) => {
-            const cardEl = document.createElement('div');
-            if (shouldAnimateShuffleThenReveal) {
-              cardEl.className = 'card-playing card-static card-face-down card-shuffling';
-              cardEl.style.animationDelay = `${idx * 0.04}s`;
-              cardEl.style.setProperty('--shuffle-x', `${idx % 2 === 0 ? 18 : -18}px`);
-              cardEl.style.setProperty('--shuffle-rot', `${idx % 2 === 0 ? 6 : -6}deg`);
-              cardEl.appendChild(renderFaceDownBack());
-            } else if (allSubmitted) {
-              cardEl.className = 'card-playing card-static';
-              cardEl.style.animationDelay = `${idx * 0.06}s`;
-              cardEl.appendChild(createCardInnerElement(card.value));
-            } else {
-              cardEl.className = 'card-playing card-static card-face-down';
-              cardEl.style.animationDelay = `${idx * 0.06}s`;
-              cardEl.appendChild(renderFaceDownBack());
-            }
-            cardGridEl.appendChild(cardEl);
-          });
-          submittedCardsContainer.appendChild(cardGridEl);
+          if (shouldAnimateShuffleThenReveal && !prefersReducedMotion) {
+            const cardElMap = new Map<SubmittedCard, HTMLElement>();
+            const initialEls: HTMLElement[] = [];
 
-          if (shouldAnimateShuffleThenReveal) {
-            const shuffleDurationMs = 620 + Math.min(submittedAnswers.length, 10) * 35;
-            revealTimerId = window.setTimeout(() => {
-              revealTimerId = null;
+            submittedAnswers.forEach((card) => {
+              const cardEl = document.createElement('div');
+              cardEl.className = 'card-playing card-static card-face-down';
+              cardEl.appendChild(renderFaceDownBack());
+              cardGridEl.appendChild(cardEl);
+              cardElMap.set(card, cardEl);
+              initialEls.push(cardEl);
+            });
+            submittedCardsContainer.appendChild(cardGridEl);
+
+            const finalCards = revealedShuffledOrder ?? submittedAnswers;
+            const finalOrderEls = finalCards
+              .map((card) => cardElMap.get(card))
+              .filter((el): el is HTMLElement => Boolean(el));
+            const midOrderEls = shuffleArray(initialEls);
+
+            const swapPass1Timer = window.setTimeout(() => {
+              window.requestAnimationFrame(() => {
+                animateCardGridSwap(cardGridEl, midOrderEls);
+              });
+            }, 40);
+
+            const swapPass2Timer = window.setTimeout(() => {
+              window.requestAnimationFrame(() => {
+                animateCardGridSwap(cardGridEl, finalOrderEls);
+              });
+            }, 440);
+
+            const revealTimer = window.setTimeout(() => {
+              clearRevealTimer();
               heading.textContent = `Submitted Cards (${submittedAnswers.length}) — Judge's Pick!`;
-              Array.from(cardGridEl.children).forEach((child, idx) => {
-                const cardEl = child as HTMLElement;
-                const card = submittedAnswers[idx];
-                if (!card) return;
+              finalCards.forEach((card, idx) => {
+                const cardEl = cardElMap.get(card);
+                if (!cardEl) return;
+                cardEl.style.transition = '';
+                cardEl.style.transform = '';
                 cardEl.className = 'card-playing card-static card-flip-reveal';
                 cardEl.style.animationDelay = `${idx * 0.06}s`;
                 cardEl.textContent = '';
                 cardEl.appendChild(createCardInnerElement(card.value));
               });
-            }, shuffleDurationMs);
+            }, 880);
+
+            revealTimerIds = [swapPass1Timer, swapPass2Timer, revealTimer];
+          } else {
+            displayCards.forEach((card, idx) => {
+              const cardEl = document.createElement('div');
+              if (allSubmitted) {
+                cardEl.className = 'card-playing card-static';
+                cardEl.style.animationDelay = `${idx * 0.06}s`;
+                cardEl.appendChild(createCardInnerElement(card.value));
+              } else {
+                cardEl.className = 'card-playing card-static card-face-down';
+                cardEl.style.animationDelay = `${idx * 0.06}s`;
+                cardEl.appendChild(renderFaceDownBack());
+              }
+              cardGridEl.appendChild(cardEl);
+            });
+            submittedCardsContainer.appendChild(cardGridEl);
           }
         } else {
           const waitingMsg = document.createElement('div');
@@ -723,8 +947,62 @@ function wireRoomCodeControls(): void {
   });
 }
 
+function setResetConfirmOpen(open: boolean): void {
+  if (open) {
+    resetGameBtn.classList.add('hidden');
+    resetGameConfirmEl.classList.remove('hidden');
+  } else {
+    resetGameConfirmEl.classList.add('hidden');
+    resetGameBtn.classList.remove('hidden');
+  }
+}
+
+async function resetGame(): Promise<void> {
+  if (isCastRuntime) return;
+  resetGameConfirmBtn.disabled = true;
+  resetGameCancelBtn.disabled = true;
+  try {
+    await deleteDoc(doc(db, gameDocPath(activeGameId)));
+    setResetConfirmOpen(false);
+    showTvStatus('Game reset — all players removed', 3500);
+  } catch (error) {
+    console.error('Error resetting game:', error);
+    showTvStatus('Could not reset game', 4000);
+  } finally {
+    resetGameConfirmBtn.disabled = false;
+    resetGameCancelBtn.disabled = false;
+  }
+}
+
+function wireResetGameControls(): void {
+  resetGameBtn.addEventListener('click', () => {
+    if (isCastRuntime || resetGameBtn.disabled) return;
+    setResetConfirmOpen(true);
+  });
+
+  resetGameCancelBtn.addEventListener('click', () => {
+    setResetConfirmOpen(false);
+  });
+
+  resetGameConfirmBtn.addEventListener('click', () => {
+    void resetGame();
+  });
+}
+
+function wireDeckRefreshControls(): void {
+  deckRefreshConfirmBtn.addEventListener('click', () => {
+    void refreshAllHandsAndCall();
+  });
+
+  deckRefreshDismissBtn.addEventListener('click', () => {
+    deckRefreshBannerEl.classList.add('hidden');
+  });
+}
+
 async function bootstrapReceiver(): Promise<void> {
   wireRoomCodeControls();
+  wireResetGameControls();
+  wireDeckRefreshControls();
   initializeCastReceiver();
   try {
     await signInAnonymously(auth);

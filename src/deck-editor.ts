@@ -114,6 +114,23 @@ function renderCards(): void {
     cardEl.className =
       currentDeckType === 'call' ? 'card-playing card-call-style' : 'card-playing';
 
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'card-delete-btn';
+    deleteBtn.title = 'Remove card from deck';
+    deleteBtn.setAttribute('aria-label', 'Remove card from deck');
+    deleteBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
+    deleteBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (selectedCardIndex === originalIndex) {
+        newCardInput.value = '';
+      }
+      currentDeckCards.splice(originalIndex, 1);
+      renderCards();
+    });
+    cardEl.appendChild(deleteBtn);
+
     const p = document.createElement('div');
     p.className = 'card-face-text';
     p.style.fontSize = getCardFontSize(card.value);

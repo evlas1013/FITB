@@ -139,12 +139,13 @@ service cloud.firestore {
 
     // Validate Game State document (/artifacts/{appId}/public/data/games/{gameId})
     function isValidGameState(data) {
-      return hasOnlyAllowedFields(data, ['players', 'currentJudgeId', 'currentCallCard', 'cardsInPlay', 'winningCard', 'earlyJudgingUnlocked', 'discardedCalls', 'discardedResponses']) &&
+      return hasOnlyAllowedFields(data, ['players', 'currentJudgeId', 'judgeQueue', 'currentCallCard', 'cardsInPlay', 'winningCard', 'earlyJudgingUnlocked', 'discardedCalls', 'discardedResponses']) &&
         hasRequiredFields(data, ['players', 'currentJudgeId', 'currentCallCard', 'cardsInPlay', 'winningCard']) &&
         data.players is map &&
         data.players.size() <= 50 &&
         (!(request.auth.uid in data.players) || isValidPlayerEntry(data.players[request.auth.uid])) &&
         (data.currentJudgeId == null || isValidBoundedString(data.currentJudgeId, 1, 128)) &&
+        (!('judgeQueue' in data) || (isValidList(data.judgeQueue, 50) && (data.judgeQueue.size() == 0 || (isValidBoundedString(data.judgeQueue[0], 1, 128) && isValidBoundedString(data.judgeQueue[data.judgeQueue.size() - 1], 1, 128))))) &&
         (data.currentCallCard == null || isValidCard(data.currentCallCard)) &&
         isValidList(data.cardsInPlay, 50) &&
         (data.cardsInPlay.size() == 0 || (

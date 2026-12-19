@@ -16,7 +16,14 @@ import {
   DEFAULT_DECK_ID,
   firebaseConfig,
 } from '../config/firebase-config';
-import type { Card, DeckDocument, GameDeckSettings, GameState, NameComponents } from '../types/game';
+import type {
+  Card,
+  DeckDocument,
+  GameDeckSettings,
+  GameState,
+  NameComponents,
+  PlayersMap,
+} from '../types/game';
 import { sanitizeGameId } from './ui';
 
 export interface FirebaseServices {
@@ -142,6 +149,36 @@ export async function loadActiveDeckCards(
   }
 
   return { callCards, responseCards };
+}
+
+export function computeNextJudgeState(
+  players: PlayersMap,
+  currentJudgeQueue: string[] | undefined,
+  prevOrRemovedJudgeId: string | null,
+  excludeIds: string[] = []
+): { nextJudgeId: string | null; nextJudgeQueue: string[] } {
+  const excluded = new Set(excludeIds);
+  const validPlayerIds = Object.keys(players).filter((id) => !excluded.has(id));
+  if (validPlayerIds.length === 0) {
+    return { nextJudgeId: null, nextJudgeQueue: [] };
+  }
+
+  const validSet = new Set(validPlayerIds);
+  const cleanQueue = (Array.isArray(currentJudgeQueue) ? currentJudgeQueue : []).filter(
+    (id, index, arr) =>
+      validSet.has(id) && id !== prevOrRemovedJudgeId && arr.indexOf(id) === index
+  );
+
+  if (cleanQueue.length > 0) {
+    const [nextJudgeId, ...nextJudgeQueue] = cleanQueue;
+    return { nextJudgeId: nextJudgeId ?? null, nextJudgeQueue };
+  }
+
+  // Everyone in the room has judged this cycle — start a fresh cycle, avoiding immediate repeat.
+  const cyclePool = validPlayerIds.filter((id) => id !== prevOrRemovedJudgeId);
+  const pool = cyclePool.length > 0 ? cyclePool : validPlayerIds;
+  const [nextJudgeId, ...nextJudgeQueue] = pool;
+  return { nextJudgeId: nextJudgeId ?? null, nextJudgeQueue };
 }
 
 export function drawRandomCard(responseCards: Card[], existingHand: Card[]): Card {

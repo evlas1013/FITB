@@ -23,18 +23,11 @@ import {
   setActiveGameId,
 } from './utils/ui';
 
-interface SubToggleRefs {
-  wrapper: HTMLElement;
-  checkbox: HTMLInputElement | null;
-}
-
 interface PackControlRefs {
   packId: string;
   cardEl: HTMLElement;
   statusPill: HTMLElement;
   masterCheckbox: HTMLInputElement;
-  callToggle: SubToggleRefs;
-  responseToggle: SubToggleRefs;
 }
 
 const { auth, db } = initFirebaseServices();
@@ -82,80 +75,20 @@ modalCloseBtn.addEventListener('click', () => {
   modalEl.classList.add('hidden');
 });
 
-function syncSubToggleVisual(toggle: SubToggleRefs): void {
-  const isSelected = Boolean(toggle.checkbox?.checked);
-  toggle.wrapper.classList.toggle('is-selected', isSelected);
-}
-
 function syncPackCardState(refs: PackControlRefs): void {
-  syncSubToggleVisual(refs.callToggle);
-  syncSubToggleVisual(refs.responseToggle);
-
-  const available = [refs.callToggle.checkbox, refs.responseToggle.checkbox].filter(
-    (cb): cb is HTMLInputElement => cb !== null
-  );
-  const checkedCount = available.filter((cb) => cb.checked).length;
-
-  refs.masterCheckbox.checked = available.length > 0 && checkedCount === available.length;
-  refs.masterCheckbox.indeterminate = checkedCount > 0 && checkedCount < available.length;
-
-  refs.cardEl.classList.remove('is-active', 'is-partial');
-  if (available.length > 0 && checkedCount === available.length) {
-    refs.cardEl.classList.add('is-active');
-    refs.statusPill.textContent = 'ON';
-  } else if (checkedCount > 0) {
-    refs.cardEl.classList.add('is-partial');
-    refs.statusPill.textContent = 'PARTIAL';
-  } else {
-    refs.statusPill.textContent = 'OFF';
-  }
+  const isActive = refs.masterCheckbox.checked;
+  refs.cardEl.classList.toggle('is-active', isActive);
+  refs.statusPill.textContent = isActive ? 'ON' : 'OFF';
 }
 
 function updateSummary(): void {
-  const callCount = packControls.filter((p) => p.callToggle.checkbox?.checked).length;
-  const responseCount = packControls.filter((p) => p.responseToggle.checkbox?.checked).length;
-  selectionSummaryEl.textContent = `${callCount} Call · ${responseCount} Response deck${responseCount === 1 ? '' : 's'} active`;
-}
-
-function createSubToggle(
-  id: string,
-  labelText: string,
-  count: number,
-  checked: boolean,
-  variant: 'call' | 'response'
-): SubToggleRefs {
-  const isDisabled = count === 0;
-  const wrapper = document.createElement('label');
-  wrapper.className = `deck-chip ${variant === 'call' ? 'chip-call' : 'chip-response'}`;
-  if (isDisabled) {
-    wrapper.classList.add('is-disabled');
-  }
-
-  const checkbox = document.createElement('input');
-  checkbox.type = 'checkbox';
-  checkbox.id = id;
-  checkbox.checked = !isDisabled && checked;
-  checkbox.disabled = isDisabled;
-  checkbox.className = 'sr-only';
-
-  const text = document.createElement('span');
-  text.textContent = labelText;
-
-  const badge = document.createElement('span');
-  badge.className = 'deck-chip-count';
-  badge.textContent = String(count);
-
-  wrapper.appendChild(checkbox);
-  wrapper.appendChild(text);
-  wrapper.appendChild(badge);
-
-  return { wrapper, checkbox: isDisabled ? null : checkbox };
+  const activeCount = packControls.filter((p) => p.masterCheckbox.checked).length;
+  selectionSummaryEl.textContent = `${activeCount} pack${activeCount === 1 ? '' : 's'} active`;
 }
 
 function renderPackCards(
   docs: QueryDocumentSnapshot[],
-  selectedCallIds: Set<string>,
-  selectedResponseIds: Set<string>
+  selectedPackIds: Set<string>
 ): void {
   packGridEl.textContent = '';
   packControls.length = 0;
@@ -174,19 +107,18 @@ function renderPackCards(
   sortedDocs.forEach((deckDoc) => {
     const data = deckDoc.data() as Partial<DeckDocument>;
     const cards = Array.isArray(data.cards) ? data.cards : [];
-    const callCount = cards.filter((c) => c.type === 'call').length;
-    const responseCount = cards.filter((c) => c.type === 'response').length;
 
     const cardEl = document.createElement('div');
     cardEl.className = 'pack-card';
 
-    // Whole header toggles the entire pack on/off
+    // Whole card header toggles the pack on/off
     const headerLabel = document.createElement('label');
     headerLabel.className = 'pack-header-toggle';
 
     const masterCheckbox = document.createElement('input');
     masterCheckbox.type = 'checkbox';
     masterCheckbox.className = 'sr-only';
+    masterCheckbox.checked = selectedPackIds.has(deckDoc.id);
 
     const titleWrap = document.createElement('div');
     titleWrap.className = 'min-w-0 flex-1';
@@ -197,7 +129,7 @@ function renderPackCards(
 
     const subtitleEl = document.createElement('span');
     subtitleEl.className = 'text-xs text-slate-400';
-    subtitleEl.textContent = `${cards.length} total card${cards.length === 1 ? '' : 's'}`;
+    subtitleEl.textContent = `${cards.length} card${cards.length === 1 ? '' : 's'}`;
 
     titleWrap.appendChild(titleEl);
     titleWrap.appendChild(subtitleEl);
@@ -211,52 +143,14 @@ function renderPackCards(
     headerLabel.appendChild(statusPill);
     cardEl.appendChild(headerLabel);
 
-    // Full-span selectable Call & Response chips
-    const subGroup = document.createElement('div');
-    subGroup.className = 'flex flex-col gap-2 pt-2 border-t border-white/10';
-
-    const callToggle = createSubToggle(
-      `call-${deckDoc.id}`,
-      'Call Cards',
-      callCount,
-      selectedCallIds.has(deckDoc.id),
-      'call'
-    );
-    const responseToggle = createSubToggle(
-      `response-${deckDoc.id}`,
-      'Response Cards',
-      responseCount,
-      selectedResponseIds.has(deckDoc.id),
-      'response'
-    );
-
-    subGroup.appendChild(callToggle.wrapper);
-    subGroup.appendChild(responseToggle.wrapper);
-    cardEl.appendChild(subGroup);
-
     const refs: PackControlRefs = {
       packId: deckDoc.id,
       cardEl,
       statusPill,
       masterCheckbox,
-      callToggle,
-      responseToggle,
     };
 
     masterCheckbox.addEventListener('change', () => {
-      const nextChecked = masterCheckbox.checked;
-      if (refs.callToggle.checkbox) refs.callToggle.checkbox.checked = nextChecked;
-      if (refs.responseToggle.checkbox) refs.responseToggle.checkbox.checked = nextChecked;
-      syncPackCardState(refs);
-      updateSummary();
-    });
-
-    refs.callToggle.checkbox?.addEventListener('change', () => {
-      syncPackCardState(refs);
-      updateSummary();
-    });
-
-    refs.responseToggle.checkbox?.addEventListener('change', () => {
       syncPackCardState(refs);
       updateSummary();
     });
@@ -280,14 +174,12 @@ async function fetchAndRenderDecks(): Promise<void> {
       ? (settingsDocSnap.data() as Partial<GameDeckSettings>)
       : { responseDecks: [DEFAULT_DECK_ID], callDecks: [DEFAULT_DECK_ID] };
 
-    const selectedCallIds = new Set(
-      Array.isArray(settingsData.callDecks) ? settingsData.callDecks : []
-    );
-    const selectedResponseIds = new Set(
-      Array.isArray(settingsData.responseDecks) ? settingsData.responseDecks : []
-    );
+    const selectedPackIds = new Set([
+      ...(Array.isArray(settingsData.callDecks) ? settingsData.callDecks : []),
+      ...(Array.isArray(settingsData.responseDecks) ? settingsData.responseDecks : []),
+    ]);
 
-    renderPackCards(decksSnapshot.docs, selectedCallIds, selectedResponseIds);
+    renderPackCards(decksSnapshot.docs, selectedPackIds);
   } catch (error) {
     console.error('Error fetching decks:', error);
     showModal('An error occurred while fetching decks.');
@@ -296,22 +188,18 @@ async function fetchAndRenderDecks(): Promise<void> {
 
 async function saveDeckSettings(): Promise<void> {
   try {
-    const selectedCallDecks = packControls
-      .filter((p) => p.callToggle.checkbox?.checked)
+    const selectedPacks = packControls
+      .filter((p) => p.masterCheckbox.checked)
       .map((p) => p.packId);
 
-    const selectedResponseDecks = packControls
-      .filter((p) => p.responseToggle.checkbox?.checked)
-      .map((p) => p.packId);
-
-    if (selectedResponseDecks.length === 0 || selectedCallDecks.length === 0) {
-      showModal('Please select at least one Call deck and one Response deck.');
+    if (selectedPacks.length === 0) {
+      showModal('Please select at least one pack.');
       return;
     }
 
     await setDoc(doc(db, gameDeckSettingsPath(activeGameId)), {
-      responseDecks: selectedResponseDecks,
-      callDecks: selectedCallDecks,
+      responseDecks: selectedPacks,
+      callDecks: selectedPacks,
     } satisfies GameDeckSettings);
 
     setActiveGameId(activeGameId);
@@ -327,8 +215,7 @@ async function saveDeckSettings(): Promise<void> {
 
 selectAllBtn.addEventListener('click', () => {
   packControls.forEach((refs) => {
-    if (refs.callToggle.checkbox) refs.callToggle.checkbox.checked = true;
-    if (refs.responseToggle.checkbox) refs.responseToggle.checkbox.checked = true;
+    refs.masterCheckbox.checked = true;
     syncPackCardState(refs);
   });
   updateSummary();
@@ -336,8 +223,7 @@ selectAllBtn.addEventListener('click', () => {
 
 clearAllBtn.addEventListener('click', () => {
   packControls.forEach((refs) => {
-    if (refs.callToggle.checkbox) refs.callToggle.checkbox.checked = false;
-    if (refs.responseToggle.checkbox) refs.responseToggle.checkbox.checked = false;
+    refs.masterCheckbox.checked = false;
     syncPackCardState(refs);
   });
   updateSummary();

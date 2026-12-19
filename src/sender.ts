@@ -28,6 +28,7 @@ import type {
   UserProfile,
 } from './types/game';
 import {
+  computeNextJudgeState,
   drawCallCardWithDiscard,
   drawResponseCardsWithDiscard,
   gameDocPath,
@@ -583,11 +584,34 @@ function setupGameListeners(): void {
   playerHandUnsubscribe = null;
   isGameListenersInitialized = true;
 
+  const disconnectAsRemoved = (title: string, message: string): void => {
+    hasJoinedRoom = false;
+    clearNextRoundTimers();
+    gameListenerUnsubscribe?.();
+    gameListenerUnsubscribe = null;
+    playerHandUnsubscribe?.();
+    playerHandUnsubscribe = null;
+    clearActiveGameId();
+    setRefreshHandVisible(false);
+    callCardBoxEl.classList.add('hidden');
+    handTitleEl.textContent = title;
+    playerHandEl.textContent = '';
+    const placeholder = document.createElement('div');
+    placeholder.className = 'card-placeholder';
+    placeholder.textContent = message;
+    playerHandEl.appendChild(placeholder);
+    showModal(message);
+  };
+
   const castGameStateRef = doc(db, gameDocPath(castGameId));
   gameListenerUnsubscribe = onSnapshot(
     castGameStateRef,
     (docSnap) => {
       if (!docSnap.exists()) {
+        if (hasJoinedRoom) {
+          disconnectAsRemoved('Game Reset', 'The game was reset. Rejoin to play again.');
+          return;
+        }
         callCardBoxEl.classList.add('hidden');
         handTitleEl.textContent = 'Waiting for Game...';
         playerHandEl.textContent = '';
@@ -604,22 +628,7 @@ function setupGameListeners(): void {
       activePlayersMap = players;
 
       if (hasJoinedRoom && userId && !players[userId]) {
-        hasJoinedRoom = false;
-        clearNextRoundTimers();
-        gameListenerUnsubscribe?.();
-        gameListenerUnsubscribe = null;
-        playerHandUnsubscribe?.();
-        playerHandUnsubscribe = null;
-        clearActiveGameId();
-        setRefreshHandVisible(false);
-        callCardBoxEl.classList.add('hidden');
-        handTitleEl.textContent = 'Removed from Room';
-        playerHandEl.textContent = '';
-        const placeholder = document.createElement('div');
-        placeholder.className = 'card-placeholder';
-        placeholder.textContent = 'You were removed from this room.';
-        playerHandEl.appendChild(placeholder);
-        showModal('You were removed from this room.');
+        disconnectAsRemoved('Removed from Room', 'You were removed from this room.');
         return;
       }
       const winningCard = data.winningCard ?? null;
@@ -860,15 +869,13 @@ async function resetGame(): Promise<void> {
     const gameData = gameStateSnap.data() as Partial<GameState>;
     if (!gameData.winningCard) return;
 
-    const players = Object.keys(gameData.players ?? {});
+    const players = gameData.players ?? {};
     const prevJudgeId = gameData.currentJudgeId ?? null;
-    let nextJudgeId: string | null = null;
-
-    if (players.length > 0) {
-      const judgeIndex = prevJudgeId ? players.indexOf(prevJudgeId) : -1;
-      const nextIndex = (judgeIndex + 1) % players.length;
-      nextJudgeId = players[nextIndex] ?? null;
-    }
+    const { nextJudgeId, nextJudgeQueue } = computeNextJudgeState(
+      players,
+      gameData.judgeQueue,
+      prevJudgeId
+    );
 
     const { callCards, responseCards } = await loadActiveDeckCards(db, castGameId);
     if (callCards.length === 0 || responseCards.length === 0) {
@@ -879,6 +886,7 @@ async function resetGame(): Promise<void> {
     await drawCallCardWithDiscard(db, castGameId, callCards, {
       cardsInPlay: [],
       currentJudgeId: nextJudgeId,
+      judgeQueue: nextJudgeQueue,
       winningCard: null,
       earlyJudgingUnlocked: false,
     });
@@ -1040,7 +1048,16 @@ async function leaveGame(): Promise<void> {
           [`players.${userId}`]: deleteField(),
         };
         if (data.currentJudgeId === userId) {
-          updates.currentJudgeId = remainingIds[0];
+          const { nextJudgeId, nextJudgeQueue } = computeNextJudgeState(
+            players,
+            data.judgeQueue,
+            userId,
+            [userId]
+          );
+          updates.currentJudgeId = nextJudgeId;
+          updates.judgeQueue = nextJudgeQueue;
+        } else if (Array.isArray(data.judgeQueue)) {
+          updates.judgeQueue = data.judgeQueue.filter((id) => id !== userId);
         }
         await updateDoc(castGameStateRef, updates);
       }
@@ -1198,6 +1215,7 @@ function initializeGame(): void {
         await setDoc(castGameStateRef, {
           players: {},
           currentJudgeId: null,
+          judgeQueue: [],
           currentCallCard: null,
           cardsInPlay: [],
           winningCard: null,
@@ -1208,9 +1226,13 @@ function initializeGame(): void {
       const gameData = gameStateSnap.data() as Partial<GameState>;
       const players = gameData.players ?? {};
       if (!players[userId]) {
-        await updateDoc(castGameStateRef, {
+        const joinUpdates: Record<string, unknown> = {
           [`players.${userId}`]: { userName, score: 0 },
-        });
+        };
+        if (gameData.currentJudgeId && gameData.currentJudgeId !== userId) {
+          joinUpdates.judgeQueue = arrayUnion(userId);
+        }
+        await updateDoc(castGameStateRef, joinUpdates);
       } else if (players[userId].userName !== userName) {
         await updateDoc(castGameStateRef, {
           [`players.${userId}.userName`]: userName,

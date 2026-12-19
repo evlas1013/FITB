@@ -21,6 +21,7 @@ export type PlayersMap = Record<string, PlayerEntry>;
 export interface GameState {
   players: PlayersMap;
   currentJudgeId: string | null;
+  judgeQueue?: string[];
   currentCallCard: Card | null;
   cardsInPlay: SubmittedCard[];
   winningCard: SubmittedCard | null;

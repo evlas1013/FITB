@@ -427,6 +427,39 @@ body > * {
   padding: 0.5rem 0.25rem 0.85rem;
 }
 
+.card-delete-btn {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  z-index: 2;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.card-delete-btn svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.card-delete-btn:hover {
+  background: #ef4444;
+  color: #ffffff;
+  transform: scale(1.08);
+}
+
+.card-delete-btn:active {
+  transform: scale(0.95);
+}
+
 .card-placeholder {
   width: 100%;
   min-height: 180px;
@@ -825,6 +858,27 @@ google-cast-launcher {
   animation: hexEnergyPulse var(--hex-dur, 10s) ease-in-out var(--hex-delay, 0s) infinite;
 }
 
+@keyframes ghostBrandPulse {
+  0%,
+  100% {
+    opacity: 0.5;
+    stroke-opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+    stroke-opacity: 1;
+  }
+}
+
+.tv-hex-bg .tv-ghost-brand {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 136px;
+  letter-spacing: 10px;
+  user-select: none;
+  animation: ghostBrandPulse 14s ease-in-out -4s infinite;
+}
+
 .tv-hex-bg .hex-pulse-dot {
   transform-box: fill-box;
   transform-origin: center;
@@ -839,7 +893,8 @@ google-cast-launcher {
   }
 
   .tv-hex-bg .hex-outline,
-  .tv-hex-bg .hex-trace {
+  .tv-hex-bg .hex-trace,
+  .tv-hex-bg .tv-ghost-brand {
     animation: none;
   }
 
@@ -853,6 +908,22 @@ google-cast-launcher {
   padding: 0.75rem 1.15rem;
   border-radius: 1rem;
   margin: 0.15rem 0;
+}
+
+.tv-deck-card {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.6rem;
+  border-radius: 0.5rem;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.15;
+  background: rgba(255, 253, 247, 0.92);
+  color: #1e1938;
+  border: 1.5px solid rgba(20, 184, 166, 0.65);
+  box-shadow: 0 2px 6px rgba(5, 3, 20, 0.32);
+  max-width: 170px;
 }
 
 .tv-main .card-playing {

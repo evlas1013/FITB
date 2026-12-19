@@ -35,7 +35,24 @@
           <path id="hex-path-4" d="M 815 388 L 869 419 L 869 481 L 815 512 L 761 481 L 761 419 Z" />
           <path id="hex-circuit-a" d="M 25 270 L 130 270 L 184 161 L 253 142 L 300 169 L 448 260" />
           <path id="hex-circuit-b" d="M 975 310 L 865 310 L 815 388 L 695 388 L 648 320 L 552 320" />
+          <linearGradient id="ghost-brand-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#5eead4" stop-opacity="0.025" />
+            <stop offset="52%" stop-color="#fde68a" stop-opacity="0.02" />
+            <stop offset="100%" stop-color="#ff8a65" stop-opacity="0.025" />
+          </linearGradient>
         </defs>
+
+        <!-- Ghosted FITB.FUN background watermark -->
+        <text
+          x="500"
+          y="305"
+          text-anchor="middle"
+          dominant-baseline="central"
+          class="tv-ghost-brand"
+          fill="url(#ghost-brand-grad)"
+          stroke="rgba(94, 234, 212, 0.03)"
+          stroke-width="1"
+        >FITB.FUN</text>
 
         <!-- Ambient twinkling Gemini sparks -->
         <g class="hex-stars">
@@ -111,13 +128,34 @@
           </g>
         </g>
       </svg>
-      <div class="flex items-center gap-2 shrink-0">
-        <svg viewBox="0 0 64 64" class="brand-icon !w-8 !h-8" aria-hidden="true">
-          <rect x="14" y="8" width="36" height="46" rx="8" fill="#ff6b4a" transform="rotate(-10 32 31)" />
-          <rect x="16" y="10" width="36" height="46" rx="8" fill="#fffdf7" stroke="#14b8a6" stroke-width="4" transform="rotate(6 34 33)" />
-          <rect x="24" y="34" width="20" height="5" rx="2.5" fill="#fbbf24" transform="rotate(6 34 33)" />
-        </svg>
-        <h1 class="text-2xl font-display font-bold brand-wordmark" id="game-title">FITB.FUN</h1>
+      <div class="w-full flex items-center justify-between gap-3 shrink-0 flex-wrap">
+        <div class="flex items-center gap-2 shrink-0">
+          <svg viewBox="0 0 64 64" class="brand-icon !w-8 !h-8" aria-hidden="true">
+            <rect x="14" y="8" width="36" height="46" rx="8" fill="#ff6b4a" transform="rotate(-10 32 31)" />
+            <rect x="16" y="10" width="36" height="46" rx="8" fill="#fffdf7" stroke="#14b8a6" stroke-width="4" transform="rotate(6 34 33)" />
+            <rect x="24" y="34" width="20" height="5" rx="2.5" fill="#fbbf24" transform="rotate(6 34 33)" />
+          </svg>
+          <h1 class="text-2xl font-display font-bold brand-wordmark" id="game-title">FITB.FUN</h1>
+        </div>
+        <div id="deck-badges-container" class="flex items-center justify-end gap-1.5 flex-wrap"></div>
+      </div>
+
+      <!-- Deck Changed Refresh Prompt (Computer Receiver only) -->
+      <div
+        id="deck-refresh-banner"
+        class="hidden w-full max-w-2xl glass-subpanel px-3 py-1.5 flex items-center justify-between gap-2 shrink-0 border-teal-400/30"
+      >
+        <span class="text-xs font-display font-semibold text-teal-200">
+          Decks changed — refresh everyone&apos;s hand &amp; current call?
+        </span>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="deck-refresh-confirm-btn" type="button" class="btn-3d btn-teal btn-sm py-1 px-2.5 text-xs">
+            Refresh All
+          </button>
+          <button id="deck-refresh-dismiss-btn" type="button" class="btn-3d btn-ghost btn-sm py-1 px-2 text-xs">
+            Dismiss
+          </button>
+        </div>
       </div>
 
       <!-- Prompt Card -->
@@ -192,6 +230,30 @@
           <span id="join-qr-room" class="block text-[11px] text-slate-300 truncate max-w-[175px]">
             game1
           </span>
+        </div>
+      </div>
+
+      <div id="reset-game-controls" class="mt-2 shrink-0">
+        <button
+          id="reset-game-btn"
+          type="button"
+          class="btn-3d btn-coral btn-sm w-full py-1.5 text-xs"
+          title="Kick all players and reset game state"
+        >
+          Reset Game
+        </button>
+        <div id="reset-game-confirm" class="hidden glass-subpanel p-2 text-center flex flex-col gap-1.5">
+          <span class="text-[11px] font-display font-bold text-rose-200">
+            Kick all players &amp; reset?
+          </span>
+          <div class="flex gap-1.5">
+            <button id="reset-game-confirm-btn" type="button" class="btn-3d btn-coral btn-sm flex-1 py-1 text-xs">
+              Reset
+            </button>
+            <button id="reset-game-cancel-btn" type="button" class="btn-3d btn-ghost btn-sm flex-1 py-1 text-xs">
+              Cancel
+            </button>
+          </div>
         </div>
       </div>
     </aside>
