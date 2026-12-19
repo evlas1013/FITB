@@ -34,7 +34,7 @@
   <main class="glass-panel max-w-4xl w-full p-4 sm:p-8 flex flex-col items-center gap-4">
     <!-- Top Brand & Player Meta Bar -->
     <header class="w-full flex flex-col items-center gap-2.5 pr-8 sm:pr-0">
-      <a href="index.html" class="brand-logo text-2xl sm:text-3xl">
+      <a id="brand-home-link" href="index.html" class="brand-logo text-2xl sm:text-3xl">
         <svg viewBox="0 0 64 64" class="brand-icon" aria-hidden="true">
           <rect x="14" y="8" width="36" height="46" rx="8" fill="#ff6b4a" transform="rotate(-10 32 31)" />
           <rect x="16" y="10" width="36" height="46" rx="8" fill="#fffdf7" stroke="#14b8a6" stroke-width="4" transform="rotate(6 34 33)" />
@@ -52,7 +52,7 @@
         >
           Loading...
         </button>
-        <span id="game-id-display" class="pill pill-teal">Room: game1</span>
+        <span id="game-id-display" class="pill pill-teal">Room: ...</span>
         <span id="role-badge" class="pill pill-teal">Player</span>
       </div>
     </header>
@@ -95,6 +95,9 @@
       <button id="refresh-hand-btn" type="button" class="btn-3d btn-coral btn-sm hidden">
         Refresh Hand
       </button>
+      <a id="deck-settings-link" href="settings.html" class="btn-3d btn-ghost btn-sm">
+        Deck Settings
+      </a>
       <button id="leave-game-btn" type="button" class="btn-3d btn-ghost btn-sm">
         Leave Game
       </button>
@@ -102,6 +105,39 @@
   </main>
 
   <footer class="site-credit">Created by Nick Salve with help from Gemini</footer>
+
+  <!-- Name Confirmation Modal (shown on QR / direct join) -->
+  <div id="name-confirm-modal" class="modal hidden">
+    <div class="modal-content w-full max-w-sm">
+      <h2 class="text-2xl font-display font-bold text-white mb-1">Confirm Your Name</h2>
+      <p id="name-confirm-room" class="text-xs uppercase tracking-widest text-teal-300 font-bold mb-4">
+        Joining Room
+      </p>
+      <form id="name-confirm-form" class="flex flex-col gap-3">
+        <div class="flex gap-2">
+          <input
+            id="name-confirm-input"
+            type="text"
+            maxlength="60"
+            placeholder="Enter your name..."
+            class="input-modern text-center font-display text-lg tracking-wide"
+          />
+          <button
+            id="name-confirm-reroll"
+            type="button"
+            class="btn-3d btn-ghost btn-sm px-4 shrink-0"
+            title="Generate a random name"
+            aria-label="Generate a random name"
+          >
+            ↻
+          </button>
+        </div>
+        <button type="submit" class="btn-3d btn-teal text-base w-full">
+          Join Game
+        </button>
+      </form>
+    </div>
+  </div>
 
   <!-- Custom Modal -->
   <div id="modal" class="modal hidden">

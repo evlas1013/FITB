@@ -1,8 +1,10 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
 import {
+  collection,
   doc,
   getDoc,
+  getDocs,
   initializeFirestore,
   setDoc,
   type Firestore,
@@ -13,7 +15,8 @@ import {
   DEFAULT_DECK_ID,
   firebaseConfig,
 } from '../config/firebase-config';
-import type { Card, DeckDocument, GameDeckSettings, NameComponents } from '../types/game';
+import type { Card, DeckDocument, GameDeckSettings, GameState, NameComponents } from '../types/game';
+import { sanitizeGameId } from './ui';
 
 export interface FirebaseServices {
   app: FirebaseApp;
@@ -31,8 +34,30 @@ export function initFirebaseServices(): FirebaseServices {
   return { app, auth, db };
 }
 
+export function gamesCollectionPath(): string {
+  return `/artifacts/${APP_ID}/public/data/games`;
+}
+
 export function gameDocPath(gameId: string): string {
-  return `/artifacts/${APP_ID}/public/data/games/${gameId}`;
+  return `${gamesCollectionPath()}/${gameId}`;
+}
+
+export async function findActiveGameIdForUser(
+  db: Firestore,
+  userId: string
+): Promise<string | null> {
+  try {
+    const gamesSnap = await getDocs(collection(db, gamesCollectionPath()));
+    for (const gameDoc of gamesSnap.docs) {
+      const data = gameDoc.data() as Partial<GameState>;
+      if (data.players && Object.prototype.hasOwnProperty.call(data.players, userId)) {
+        return sanitizeGameId(gameDoc.id);
+      }
+    }
+  } catch (error) {
+    console.warn('Could not look up active game for user:', error);
+  }
+  return null;
 }
 
 export function gameDeckSettingsPath(gameId: string): string {
@@ -191,4 +216,14 @@ export async function fetchNameComponents(
     console.error('Error fetching name components:', error);
     return { adjectives: fallbackAdjectives, nouns: fallbackNouns };
   }
+}
+
+export async function generateRandomUserName(db: Firestore): Promise<string> {
+  const nameComponents = await fetchNameComponents(db);
+  const adj =
+    nameComponents.adjectives[Math.floor(Math.random() * nameComponents.adjectives.length)] ??
+    'Jolly';
+  const noun =
+    nameComponents.nouns[Math.floor(Math.random() * nameComponents.nouns.length)] ?? 'Penguin';
+  return `${adj} ${noun}`.trim().slice(0, 60) || 'Player';
 }

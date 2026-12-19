@@ -29,24 +29,38 @@ import type {
 } from './types/game';
 import {
   drawRandomCard,
-  fetchNameComponents,
   gameDocPath,
+  generateRandomUserName,
   initFirebaseServices,
   loadActiveDeckCards,
   userHandPath,
   userProfilePath,
 } from './utils/firebase-client';
 import {
+  buildGamePageUrl,
+  clearActiveGameId,
   createCardInnerElement,
   getRequiredElement,
   getWinnerKey,
+  isNameConfirmedInSession,
   launchConfetti,
-  normalizeGameId,
+  markNameConfirmedInSession,
   renderPromptWithBlanks,
+  resolveActiveGameId,
+  setActiveGameId,
 } from './utils/ui';
 
-const urlParams = new URLSearchParams(window.location.search);
-const castGameId = normalizeGameId(urlParams.get('gameId'));
+const initialUrlParams = new URLSearchParams(window.location.search);
+const isQrEntry = initialUrlParams.get('entry') === 'qr';
+const initialGameResolution = resolveActiveGameId();
+const castGameId = initialGameResolution.gameId;
+setActiveGameId(castGameId);
+if (initialGameResolution.source !== 'url' || isQrEntry) {
+  const syncedUrl = new URL(window.location.href);
+  syncedUrl.searchParams.set('gameId', castGameId);
+  syncedUrl.searchParams.delete('entry');
+  window.history.replaceState({}, '', syncedUrl.toString());
+}
 
 const { auth, db } = initFirebaseServices();
 let userId: string | null = null;
@@ -59,20 +73,27 @@ let isSubmittingCard = false;
 let isRefillingHand = false;
 let isRefreshingHand = false;
 let isResettingRound = false;
+let isSelectingWinner = false;
 let nextRoundTimerId: number | null = null;
 let nextRoundCountdownIntervalId: number | null = null;
 let nextRoundDueAtMs: number | null = null;
 let activeWinnerKey: string | null = null;
 let nextRoundSecondsLeft = NEXT_ROUND_DELAY_SECONDS;
+let activeRoundKey: string | null = null;
+let earlyJudgingRoundKey: string | null = null;
+let latestGameState: Partial<GameState> | null = null;
 let currentJudgeId: string | null = null;
 let listenerRetryTimerId: number | null = null;
 let isGameListenersInitialized = false;
+let hasJoinedRoom = false;
 let activePlayersMap: PlayersMap = {};
 let playerHandUnsubscribe: Unsubscribe | null = null;
 let gameListenerUnsubscribe: Unsubscribe | null = null;
 let castInitialized = false;
 const attachedSessionIds = new Set<string>();
 
+const brandHomeLinkEl = getRequiredElement<HTMLAnchorElement>('brand-home-link');
+const deckSettingsLinkEl = getRequiredElement<HTMLAnchorElement>('deck-settings-link');
 const handTitleEl = getRequiredElement<HTMLElement>('hand-title');
 const roleBadgeEl = getRequiredElement<HTMLElement>('role-badge');
 const gameIdDisplayEl = getRequiredElement<HTMLElement>('game-id-display');
@@ -85,12 +106,19 @@ const callCardPreviewEl = getRequiredElement<HTMLElement>('call-card-preview');
 const modalEl = getRequiredElement<HTMLElement>('modal');
 const modalMessageEl = getRequiredElement<HTMLElement>('modal-message');
 const modalCloseBtn = getRequiredElement<HTMLButtonElement>('modal-close-btn');
+const nameConfirmModalEl = getRequiredElement<HTMLElement>('name-confirm-modal');
+const nameConfirmRoomEl = getRequiredElement<HTMLElement>('name-confirm-room');
+const nameConfirmFormEl = getRequiredElement<HTMLFormElement>('name-confirm-form');
+const nameConfirmInputEl = getRequiredElement<HTMLInputElement>('name-confirm-input');
+const nameConfirmRerollBtn = getRequiredElement<HTMLButtonElement>('name-confirm-reroll');
 const playerHandEl = getRequiredElement<HTMLElement>('player-hand');
 const refreshHandBtn = getRequiredElement<HTMLButtonElement>('refresh-hand-btn');
 const leaveGameBtn = getRequiredElement<HTMLButtonElement>('leave-game-btn');
 const castContainerEl = getRequiredElement<HTMLElement>('cast-container');
 
 gameIdDisplayEl.textContent = `Room: ${castGameId}`;
+brandHomeLinkEl.href = buildGamePageUrl('index.html', castGameId);
+deckSettingsLinkEl.href = buildGamePageUrl('settings.html', castGameId);
 
 function showModal(message: string): void {
   modalMessageEl.textContent = message;
@@ -403,6 +431,25 @@ function renderWaitingForJudgeView(submittedCard: SubmittedCard | null, judgeNam
   playerHandEl.appendChild(wrapper);
 }
 
+function getRoundKey(judgeId: string | null | undefined, callCardValue: string | null | undefined): string {
+  return `${judgeId ?? ''}|${callCardValue ?? ''}`;
+}
+
+function getNonJudgePlayerIds(players: PlayersMap, judgeId: string | null): string[] {
+  return Object.keys(players).filter((id) => id !== judgeId);
+}
+
+function haveAllPlayersSubmitted(
+  players: PlayersMap,
+  cardsInPlay: SubmittedCard[],
+  judgeId: string | null
+): boolean {
+  const nonJudgeIds = getNonJudgePlayerIds(players, judgeId);
+  if (nonJudgeIds.length === 0) return false;
+  const submittedByIds = new Set(cardsInPlay.map((card) => card.submittedBy));
+  return nonJudgeIds.every((id) => submittedByIds.has(id));
+}
+
 function renderJudgeView(gameState: Partial<GameState>): void {
   setRoleBadge('👑 Judge', 'pill-gold');
   setRefreshHandVisible(false);
@@ -414,11 +461,16 @@ function renderJudgeView(gameState: Partial<GameState>): void {
   const cardsInPlay = Array.isArray(gameState.cardsInPlay) ? gameState.cardsInPlay : [];
   submittedAnswers = cardsInPlay;
 
-  const numPlayers = Object.keys(players).length;
-  const submittedCount = cardsInPlay.length;
-  const nonJudgePlayers = numPlayers > 0 ? numPlayers - 1 : 0;
+  const nonJudgeIds = getNonJudgePlayerIds(players, currentJudgeId);
+  const submittedByIds = new Set(cardsInPlay.map((card) => card.submittedBy));
+  const pendingCount = nonJudgeIds.filter((id) => !submittedByIds.has(id)).length;
+  const allSubmitted = haveAllPlayersSubmitted(players, cardsInPlay, currentJudgeId);
+  const roundKey = getRoundKey(currentJudgeId, gameState.currentCallCard?.value);
+  const receiverUnlocked = Boolean(gameState.earlyJudgingUnlocked);
+  const earlyUnlocked =
+    receiverUnlocked && cardsInPlay.length > 0 && earlyJudgingRoundKey === roundKey;
 
-  if (nonJudgePlayers > 0 && submittedCount >= nonJudgePlayers) {
+  if (allSubmitted || earlyUnlocked) {
     submittedAnswers.forEach((card, index) => {
       const cardEl = document.createElement('div');
       cardEl.className = 'card-playing judge-mode';
@@ -438,15 +490,46 @@ function renderJudgeView(gameState: Partial<GameState>): void {
         }
       });
     });
-  } else {
-    const placeholder = document.createElement('div');
-    placeholder.className = 'card-placeholder';
-    placeholder.textContent =
-      nonJudgePlayers === 0
-        ? 'Invite friends to join this room code!'
-        : `Waiting for ${Math.max(0, nonJudgePlayers - submittedCount)} more answer(s)...`;
-    playerHandEl.appendChild(placeholder);
+    return;
   }
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'col-span-full flex flex-col items-center text-center py-2 gap-4 w-full';
+
+  const placeholder = document.createElement('div');
+  placeholder.className = 'card-placeholder';
+  placeholder.textContent =
+    nonJudgeIds.length === 0
+      ? 'Invite friends to join this room code!'
+      : `Waiting for ${pendingCount} more answer(s)...`;
+  wrapper.appendChild(placeholder);
+
+  if (nonJudgeIds.length > 0 && receiverUnlocked) {
+    const earlyPanel = document.createElement('div');
+    earlyPanel.className = 'flex flex-col items-center gap-2';
+
+    if (cardsInPlay.length === 0) {
+      const earlyHint = document.createElement('p');
+      earlyHint.className = 'text-xs text-slate-300';
+      earlyHint.textContent = 'Timer expired — waiting for at least 1 card to judge.';
+      earlyPanel.appendChild(earlyHint);
+    } else {
+      const earlyBtn = document.createElement('button');
+      earlyBtn.id = 'start-judging-early-btn';
+      earlyBtn.type = 'button';
+      earlyBtn.className = 'btn-3d btn-gold btn-sm';
+      earlyBtn.textContent = `Start Judging Now (${cardsInPlay.length} card${cardsInPlay.length === 1 ? '' : 's'})`;
+      earlyBtn.addEventListener('click', () => {
+        earlyJudgingRoundKey = roundKey;
+        renderJudgeView(latestGameState ?? gameState);
+      });
+      earlyPanel.appendChild(earlyBtn);
+    }
+
+    wrapper.appendChild(earlyPanel);
+  }
+
+  playerHandEl.appendChild(wrapper);
 }
 
 function renderWinnerView(winningCard: SubmittedCard, players: PlayersMap): void {
@@ -515,8 +598,29 @@ function setupGameListeners(): void {
       }
 
       const data = docSnap.data() as Partial<GameState>;
+      latestGameState = data;
       const players: PlayersMap = data.players ?? {};
       activePlayersMap = players;
+
+      if (hasJoinedRoom && userId && !players[userId]) {
+        hasJoinedRoom = false;
+        clearNextRoundTimers();
+        gameListenerUnsubscribe?.();
+        gameListenerUnsubscribe = null;
+        playerHandUnsubscribe?.();
+        playerHandUnsubscribe = null;
+        clearActiveGameId();
+        setRefreshHandVisible(false);
+        callCardBoxEl.classList.add('hidden');
+        handTitleEl.textContent = 'Removed from Room';
+        playerHandEl.textContent = '';
+        const placeholder = document.createElement('div');
+        placeholder.className = 'card-placeholder';
+        placeholder.textContent = 'You were removed from this room.';
+        playerHandEl.appendChild(placeholder);
+        showModal('You were removed from this room.');
+        return;
+      }
       const winningCard = data.winningCard ?? null;
       const currentCallCard = data.currentCallCard ?? null;
       currentJudgeId = data.currentJudgeId ?? null;
@@ -529,6 +633,8 @@ function setupGameListeners(): void {
       }
 
       if (winningCard) {
+        activeRoundKey = null;
+        earlyJudgingRoundKey = null;
         playerHandUnsubscribe?.();
         playerHandUnsubscribe = null;
 
@@ -539,6 +645,12 @@ function setupGameListeners(): void {
       }
 
       clearNextRoundTimers();
+
+      const nextRoundKey = getRoundKey(currentJudgeId, currentCallCard?.value);
+      if (nextRoundKey !== activeRoundKey) {
+        activeRoundKey = nextRoundKey;
+        earlyJudgingRoundKey = null;
+      }
 
       if (userId === currentJudgeId) {
         hasSubmittedThisRound = false;
@@ -686,21 +798,51 @@ async function playCard(indexToPlay: number): Promise<void> {
 }
 
 async function selectWinningCard(index: number): Promise<void> {
+  if (!userId || userId !== currentJudgeId || isSelectingWinner) {
+    return;
+  }
   const winnerCard = submittedAnswers[index];
   if (!winnerCard) {
     console.error('No winning card found at index:', index);
     return;
   }
+  isSelectingWinner = true;
   try {
     const castGameStateRef = doc(db, gameDocPath(castGameId));
+    const latestSnap = await getDoc(castGameStateRef);
+    if (!latestSnap.exists()) return;
+
+    const latestData = latestSnap.data() as Partial<GameState>;
+    const latestPlayers = latestData.players ?? {};
+    const latestCardsInPlay = Array.isArray(latestData.cardsInPlay) ? latestData.cardsInPlay : [];
+
+    if (latestData.currentJudgeId !== userId || latestData.winningCard) {
+      return;
+    }
+
+    const allSubmitted = haveAllPlayersSubmitted(
+      latestPlayers,
+      latestCardsInPlay,
+      latestData.currentJudgeId ?? null
+    );
+    const earlyOverrideAllowed =
+      latestCardsInPlay.length > 0 && Boolean(latestData.earlyJudgingUnlocked);
+
+    if (!allSubmitted && !earlyOverrideAllowed) {
+      showModal('Waiting for all players to submit their cards before picking a winner.');
+      return;
+    }
+
     const updates: Record<string, unknown> = { winningCard: winnerCard };
-    if (winnerCard.submittedBy && activePlayersMap[winnerCard.submittedBy]) {
+    if (winnerCard.submittedBy && latestPlayers[winnerCard.submittedBy]) {
       updates[`players.${winnerCard.submittedBy}.score`] = increment(1);
     }
     await updateDoc(castGameStateRef, updates);
   } catch (error) {
     console.error('Error selecting winning card:', error);
     showModal('Failed to record the winning card.');
+  } finally {
+    isSelectingWinner = false;
   }
 }
 
@@ -739,6 +881,7 @@ async function resetGame(): Promise<void> {
       currentCallCard: newCallCard,
       currentJudgeId: nextJudgeId,
       winningCard: null,
+      earlyJudgingUnlocked: false,
     });
   } catch (error) {
     console.error('Error starting next round:', error);
@@ -899,6 +1042,7 @@ async function leaveGame(): Promise<void> {
       }
     }
 
+    clearActiveGameId();
     showModal('You left the game. Heading back home...');
     window.setTimeout(() => {
       window.location.href = 'index.html';
@@ -907,6 +1051,51 @@ async function leaveGame(): Promise<void> {
     console.error('Error leaving game:', error);
     showModal('An error occurred while leaving the game.');
   }
+}
+
+function promptNameConfirmation(initialName: string): Promise<string> {
+  return new Promise((resolve) => {
+    nameConfirmRoomEl.textContent = `Joining Room: ${castGameId}`;
+    nameConfirmInputEl.value = initialName;
+    nameConfirmModalEl.classList.remove('hidden');
+    nameConfirmInputEl.focus();
+    nameConfirmInputEl.select();
+
+    let isRerolling = false;
+    const handleReroll = async (): Promise<void> => {
+      if (isRerolling) return;
+      isRerolling = true;
+      nameConfirmRerollBtn.disabled = true;
+      try {
+        nameConfirmInputEl.value = await generateRandomUserName(db);
+      } finally {
+        isRerolling = false;
+        nameConfirmRerollBtn.disabled = false;
+      }
+    };
+
+    const handleSubmit = async (event: Event): Promise<void> => {
+      event.preventDefault();
+      let finalName = nameConfirmInputEl.value.trim().slice(0, 60);
+      if (!finalName) {
+        finalName = await generateRandomUserName(db);
+      }
+      nameConfirmRerollBtn.removeEventListener('click', onRerollClick);
+      nameConfirmFormEl.removeEventListener('submit', onFormSubmit);
+      nameConfirmModalEl.classList.add('hidden');
+      resolve(finalName);
+    };
+
+    const onRerollClick = (): void => {
+      void handleReroll();
+    };
+    const onFormSubmit = (event: Event): void => {
+      void handleSubmit(event);
+    };
+
+    nameConfirmRerollBtn.addEventListener('click', onRerollClick);
+    nameConfirmFormEl.addEventListener('submit', onFormSubmit);
+  });
 }
 
 function toggleUsernamePanel(forceOpen?: boolean): void {
@@ -968,27 +1157,38 @@ function initializeGame(): void {
       let profileData = profileSnap.exists() ? (profileSnap.data() as Partial<UserProfile>) : undefined;
 
       if (!profileData?.userName) {
-        const nameComponents = await fetchNameComponents(db);
-        const adj =
-          nameComponents.adjectives[Math.floor(Math.random() * nameComponents.adjectives.length)] ??
-          'Jolly';
-        const noun =
-          nameComponents.nouns[Math.floor(Math.random() * nameComponents.nouns.length)] ??
-          'Penguin';
-        const randomName = `${adj} ${noun}`.slice(0, 60);
+        const randomName = await generateRandomUserName(db);
         await setDoc(profileRef, { userName: randomName, score: 0 });
         profileSnap = await getDoc(profileRef);
         profileData = profileSnap.data() as Partial<UserProfile>;
       }
 
-      const userName = profileData?.userName ?? 'Player';
+      let userName = profileData?.userName ?? 'Player';
+      const castGameStateRef = doc(db, gameDocPath(castGameId));
+      let gameStateSnap = await getDoc(castGameStateRef);
+      const existingPlayers = gameStateSnap.exists()
+        ? ((gameStateSnap.data() as Partial<GameState>).players ?? {})
+        : {};
+      const isAlreadyInGame = Boolean(existingPlayers[userId]);
+
+      const shouldConfirmName =
+        !isAlreadyInGame && (isQrEntry || !isNameConfirmedInSession());
+
+      if (shouldConfirmName) {
+        handTitleEl.textContent = 'Confirm your name to join...';
+        const confirmedName = await promptNameConfirmation(userName);
+        if (confirmedName !== userName) {
+          userName = confirmedName;
+          await setDoc(profileRef, { userName }, { merge: true });
+        }
+      }
+      markNameConfirmedInSession();
+
       userIdDisplayEl.textContent = userName;
       userIdInputEl.value = userName;
       saveUserIdBtn.disabled = false;
 
       handTitleEl.textContent = `Joining ${castGameId}...`;
-      const castGameStateRef = doc(db, gameDocPath(castGameId));
-      let gameStateSnap = await getDoc(castGameStateRef);
 
       if (!gameStateSnap.exists()) {
         await setDoc(castGameStateRef, {
@@ -1007,7 +1207,12 @@ function initializeGame(): void {
         await updateDoc(castGameStateRef, {
           [`players.${userId}`]: { userName, score: 0 },
         });
+      } else if (players[userId].userName !== userName) {
+        await updateDoc(castGameStateRef, {
+          [`players.${userId}.userName`]: userName,
+        });
       }
+      hasJoinedRoom = true;
 
       if (!gameData.currentJudgeId) {
         await updateDoc(castGameStateRef, { currentJudgeId: userId });

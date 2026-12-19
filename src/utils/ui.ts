@@ -1,3 +1,7 @@
+const ACTIVE_GAME_STORAGE_KEY = 'fitb.activeGameId';
+const NAME_CONFIRMED_SESSION_KEY = 'fitb.nameConfirmed';
+export const DEFAULT_GAME_ID = 'game1';
+
 export function getRequiredElement<T extends Element>(id: string): T {
   const el = document.getElementById(id);
   if (!el) {
@@ -6,10 +10,99 @@ export function getRequiredElement<T extends Element>(id: string): T {
   return el as unknown as T;
 }
 
-export function normalizeGameId(raw: string | null): string {
-  const trimmed = (raw ?? 'game1').trim();
-  if (!trimmed) return 'game1';
+export function sanitizeGameId(raw: string | null | undefined): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
   return trimmed.slice(0, 100);
+}
+
+export function normalizeGameId(raw: string | null | undefined): string {
+  return sanitizeGameId(raw) ?? DEFAULT_GAME_ID;
+}
+
+export function getSessionActiveGameId(): string | null {
+  try {
+    return sanitizeGameId(window.sessionStorage.getItem(ACTIVE_GAME_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function getStoredActiveGameId(): string | null {
+  const fromSession = getSessionActiveGameId();
+  if (fromSession) return fromSession;
+  try {
+    return sanitizeGameId(window.localStorage.getItem(ACTIVE_GAME_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function setActiveGameId(gameId: string | null | undefined): void {
+  const clean = sanitizeGameId(gameId);
+  if (!clean) return;
+  try {
+    window.sessionStorage.setItem(ACTIVE_GAME_STORAGE_KEY, clean);
+  } catch {
+    // Ignore storage access errors in restricted contexts
+  }
+  try {
+    window.localStorage.setItem(ACTIVE_GAME_STORAGE_KEY, clean);
+  } catch {
+    // Ignore storage access errors in restricted contexts
+  }
+}
+
+export function clearActiveGameId(): void {
+  try {
+    window.sessionStorage.removeItem(ACTIVE_GAME_STORAGE_KEY);
+  } catch {
+    // Ignore storage access errors in restricted contexts
+  }
+  try {
+    window.localStorage.removeItem(ACTIVE_GAME_STORAGE_KEY);
+  } catch {
+    // Ignore storage access errors in restricted contexts
+  }
+}
+
+export function resolveActiveGameId(urlSearch = window.location.search): {
+  gameId: string;
+  source: 'url' | 'storage' | 'default';
+} {
+  const params = new URLSearchParams(urlSearch);
+  const fromUrl = sanitizeGameId(params.get('gameId'));
+  if (fromUrl) {
+    return { gameId: fromUrl, source: 'url' };
+  }
+  const fromStorage = getStoredActiveGameId();
+  if (fromStorage) {
+    return { gameId: fromStorage, source: 'storage' };
+  }
+  return { gameId: DEFAULT_GAME_ID, source: 'default' };
+}
+
+export function isNameConfirmedInSession(): boolean {
+  try {
+    return window.sessionStorage.getItem(NAME_CONFIRMED_SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markNameConfirmedInSession(): void {
+  try {
+    window.sessionStorage.setItem(NAME_CONFIRMED_SESSION_KEY, '1');
+  } catch {
+    // Ignore storage access errors in restricted contexts
+  }
+}
+
+export function buildGamePageUrl(page: string, gameId: string | null | undefined): string {
+  const clean = sanitizeGameId(gameId);
+  if (!clean) return page;
+  return `${page}?gameId=${encodeURIComponent(clean)}`;
 }
 
 export function getCardFontSize(text = ''): string {

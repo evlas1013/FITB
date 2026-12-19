@@ -15,6 +15,7 @@ rules_version = '2';
 //      - currentCallCard: map | null (required) - { value: string (1..500), type: 'call' | 'response' }
 //      - cardsInPlay: list (required, <= 50 items) - list of submitted response cards { value: string (1..500), type?: 'call' | 'response', submittedBy: string (1..128) }
 //      - winningCard: map | null (required) - winning card map selected by the judge
+//      - earlyJudgingUnlocked: bool (optional) - set to true by receiver when 45s round timer expires
 //
 // 2. Collection: /artifacts/{appId}/public/data/games/{gameId}/settings/{settingId}
 //    Document ID: 'decks'
@@ -136,7 +137,7 @@ service cloud.firestore {
 
     // Validate Game State document (/artifacts/{appId}/public/data/games/{gameId})
     function isValidGameState(data) {
-      return hasOnlyAllowedFields(data, ['players', 'currentJudgeId', 'currentCallCard', 'cardsInPlay', 'winningCard']) &&
+      return hasOnlyAllowedFields(data, ['players', 'currentJudgeId', 'currentCallCard', 'cardsInPlay', 'winningCard', 'earlyJudgingUnlocked']) &&
         hasRequiredFields(data, ['players', 'currentJudgeId', 'currentCallCard', 'cardsInPlay', 'winningCard']) &&
         data.players is map &&
         data.players.size() <= 50 &&
@@ -148,7 +149,8 @@ service cloud.firestore {
           isValidPlayedCard(data.cardsInPlay[0]) &&
           isValidPlayedCard(data.cardsInPlay[data.cardsInPlay.size() - 1])
         )) &&
-        (data.winningCard == null || isValidPlayedCard(data.winningCard));
+        (data.winningCard == null || isValidPlayedCard(data.winningCard)) &&
+        (!('earlyJudgingUnlocked' in data) || data.earlyJudgingUnlocked is bool);
     }
 
     // Validate Game Deck Settings (/artifacts/{appId}/public/data/games/{gameId}/settings/decks)

@@ -12,10 +12,16 @@ import { DEFAULT_DECK_ID } from './config/firebase-config';
 import type { DeckDocument, GameDeckSettings } from './types/game';
 import {
   decksCollectionPath,
+  findActiveGameIdForUser,
   gameDeckSettingsPath,
   initFirebaseServices,
 } from './utils/firebase-client';
-import { getRequiredElement, normalizeGameId } from './utils/ui';
+import {
+  buildGamePageUrl,
+  getRequiredElement,
+  resolveActiveGameId,
+  setActiveGameId,
+} from './utils/ui';
 
 interface SubToggleRefs {
   wrapper: HTMLElement;
@@ -32,9 +38,14 @@ interface PackControlRefs {
 }
 
 const { auth, db } = initFirebaseServices();
-const urlParams = new URLSearchParams(window.location.search);
-const castGameId = normalizeGameId(urlParams.get('gameId'));
+const initialResolution = resolveActiveGameId();
+let activeGameId = initialResolution.gameId;
+let hasResolvedActiveGame = initialResolution.source !== 'default';
 
+const brandHomeLink = getRequiredElement<HTMLAnchorElement>('brand-home-link');
+const navHomeLink = getRequiredElement<HTMLAnchorElement>('nav-home-link');
+const navEditorLink = getRequiredElement<HTMLAnchorElement>('nav-editor-link');
+const navPlayLink = getRequiredElement<HTMLAnchorElement>('nav-play-link');
 const roomLabelEl = getRequiredElement<HTMLElement>('room-label');
 const selectionSummaryEl = getRequiredElement<HTMLElement>('selection-summary');
 const packGridEl = getRequiredElement<HTMLElement>('pack-grid');
@@ -47,7 +58,20 @@ const modalCloseBtn = getRequiredElement<HTMLButtonElement>('modal-close-btn');
 
 const packControls: PackControlRefs[] = [];
 
-roomLabelEl.textContent = `Room: ${castGameId}`;
+function syncRoomUi(gameId: string, preserveAcrossNav: boolean): void {
+  roomLabelEl.textContent = `Room: ${gameId}`;
+  navPlayLink.href = buildGamePageUrl('sender.html', gameId);
+  navEditorLink.href = preserveAcrossNav ? buildGamePageUrl('DeckEditor.html', gameId) : 'DeckEditor.html';
+  navHomeLink.href = preserveAcrossNav ? buildGamePageUrl('index.html', gameId) : 'index.html';
+  brandHomeLink.href = preserveAcrossNav ? buildGamePageUrl('index.html', gameId) : 'index.html';
+}
+
+if (initialResolution.source === 'url') {
+  setActiveGameId(activeGameId);
+}
+if (hasResolvedActiveGame) {
+  syncRoomUi(activeGameId, true);
+}
 
 function showModal(message: string): void {
   modalMessageEl.textContent = message;
@@ -249,7 +273,7 @@ async function fetchAndRenderDecks(): Promise<void> {
   try {
     const [decksSnapshot, settingsDocSnap] = await Promise.all([
       getDocs(collection(db, decksCollectionPath())),
-      getDoc(doc(db, gameDeckSettingsPath(castGameId))),
+      getDoc(doc(db, gameDeckSettingsPath(activeGameId))),
     ]);
 
     const settingsData = settingsDocSnap.exists()
@@ -285,10 +309,14 @@ async function saveDeckSettings(): Promise<void> {
       return;
     }
 
-    await setDoc(doc(db, gameDeckSettingsPath(castGameId)), {
+    await setDoc(doc(db, gameDeckSettingsPath(activeGameId)), {
       responseDecks: selectedResponseDecks,
       callDecks: selectedCallDecks,
     } satisfies GameDeckSettings);
+
+    setActiveGameId(activeGameId);
+    hasResolvedActiveGame = true;
+    syncRoomUi(activeGameId, true);
 
     showModal('Deck settings saved successfully!');
   } catch (error) {
@@ -317,7 +345,16 @@ clearAllBtn.addEventListener('click', () => {
 
 async function init(): Promise<void> {
   try {
-    await signInAnonymously(auth);
+    const userCredential = await signInAnonymously(auth);
+    if (!hasResolvedActiveGame) {
+      const userActiveGameId = await findActiveGameIdForUser(db, userCredential.user.uid);
+      if (userActiveGameId) {
+        activeGameId = userActiveGameId;
+        hasResolvedActiveGame = true;
+        setActiveGameId(activeGameId);
+      }
+      syncRoomUi(activeGameId, hasResolvedActiveGame);
+    }
     await fetchAndRenderDecks();
     saveSettingsBtn.addEventListener('click', () => void saveDeckSettings());
   } catch (error) {

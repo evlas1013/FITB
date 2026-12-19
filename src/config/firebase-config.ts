@@ -18,6 +18,7 @@ export const CAST_NAMESPACE = 'urn:x-cast:fun.fitb.game';
 export const DEFAULT_DECK_ID = 'Default Cards';
 export const HAND_SIZE = 5;
 export const NEXT_ROUND_DELAY_SECONDS = 5;
+export const EARLY_JUDGE_DELAY_SECONDS = 45;
 
 export const DEFAULT_CARDS: Card[] = [
   { value: 'I really love it when I see ___.', type: 'call' },

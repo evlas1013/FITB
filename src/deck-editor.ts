@@ -11,9 +11,32 @@ import {
 import { DEFAULT_CARDS, DEFAULT_DECK_ID } from './config/firebase-config';
 import type { Card, CardType, DeckDocument } from './types/game';
 import { decksCollectionPath, initFirebaseServices } from './utils/firebase-client';
-import { getCardFontSize, getRequiredElement } from './utils/ui';
+import {
+  buildGamePageUrl,
+  getCardFontSize,
+  getRequiredElement,
+  resolveActiveGameId,
+  setActiveGameId,
+} from './utils/ui';
 
 const { auth, db } = initFirebaseServices();
+const activeGameResolution = resolveActiveGameId();
+if (activeGameResolution.source === 'url') {
+  setActiveGameId(activeGameResolution.gameId);
+}
+
+const brandHomeLink = getRequiredElement<HTMLAnchorElement>('brand-home-link');
+const navHomeLink = getRequiredElement<HTMLAnchorElement>('nav-home-link');
+const navSettingsLink = getRequiredElement<HTMLAnchorElement>('nav-settings-link');
+const navPlayLink = getRequiredElement<HTMLAnchorElement>('nav-play-link');
+
+if (activeGameResolution.source !== 'default') {
+  const activeGameId = activeGameResolution.gameId;
+  brandHomeLink.href = buildGamePageUrl('index.html', activeGameId);
+  navHomeLink.href = buildGamePageUrl('index.html', activeGameId);
+  navSettingsLink.href = buildGamePageUrl('settings.html', activeGameId);
+  navPlayLink.href = buildGamePageUrl('sender.html', activeGameId);
+}
 
 let currentDeckId: string | null = null;
 let currentDeckCards: Card[] = [];
