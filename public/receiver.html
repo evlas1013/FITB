@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FITB.FUN - Cast Receiver</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Official Google Cast CAF v3 Web Receiver SDK -->
+    <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;800&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a1a1a;
+            color: #e0e0e0;
+            width: 100vw;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden; /* Google Cast TV standard: never show scrollbars on receiver */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            user-select: none;
+        }
+        /* 5% TV Overscan safe-area padding per Google Cast Design Guidelines */
+        .main-container {
+            display: flex;
+            width: 100%;
+            height: 100%;
+            padding: 4vh 4vw;
+            gap: 2rem;
+            box-sizing: border-box;
+        }
+        .main-content {
+            flex: 1 1 auto;
+            min-width: 0;
+            background-color: #2d2d2d;
+            border-radius: 1rem;
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+            overflow: hidden;
+        }
+        .player-list-container {
+            width: 320px;
+            flex-shrink: 0;
+            background-color: #2d2d2d;
+            border-radius: 1rem;
+            padding: 2rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 210px));
+            gap: 1.5rem;
+            padding: 1rem;
+            width: 100%;
+            justify-content: center;
+            justify-items: center;
+            align-items: center;
+        }
+        .card {
+            background-color: #242424;
+            border: 2px solid #555555;
+            border-radius: 0.75rem;
+            padding: 0.75rem;
+            width: 100%;
+            aspect-ratio: 2 / 3;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+            text-align: center;
+            color: #e0e0e0;
+            word-break: break-word;
+            overflow: hidden;
+        }
+        .winner-card-highlight {
+            border-color: #ff7f50;
+            box-shadow: 0 0 24px rgba(255, 127, 80, 0.35);
+            max-width: 240px;
+        }
+        .judge-highlight {
+            border: 2px solid #008080;
+            box-shadow: 0 0 10px rgba(0, 128, 128, 0.5);
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.5rem;
+            background-color: rgba(0, 128, 128, 0.12);
+        }
+        .countdown-container {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 1.25rem;
+            margin-top: 1.5rem;
+            padding: 0.75rem 1.75rem;
+            background-color: rgba(255, 127, 80, 0.12);
+            border: 2px solid rgba(255, 127, 80, 0.5);
+            border-radius: 9999px;
+            box-shadow: 0 0 20px rgba(255, 127, 80, 0.2);
+        }
+        .countdown-ring {
+            position: relative;
+            width: 64px;
+            height: 64px;
+            flex-shrink: 0;
+        }
+        .countdown-ring svg {
+            width: 64px;
+            height: 64px;
+            transform: rotate(-90deg);
+        }
+        .countdown-ring-bg {
+            fill: none;
+            stroke: rgba(255, 255, 255, 0.15);
+            stroke-width: 6;
+        }
+        .countdown-ring-progress {
+            fill: none;
+            stroke: #ff7f50;
+            stroke-width: 6;
+            stroke-linecap: round;
+            stroke-dasharray: 163.36;
+            stroke-dashoffset: 0;
+        }
+        .countdown-number {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.75rem;
+            font-weight: 800;
+            color: #ffffff;
+        }
+        @keyframes countdownPop {
+            0% { transform: scale(1.35); opacity: 0.7; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .countdown-pop {
+            animation: countdownPop 0.35s ease-out;
+        }
+        /* Non-interactive status toast for TV (no mouse/click required on Chromecast) */
+        .tv-toast {
+            position: fixed;
+            bottom: 5vh;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: rgba(45, 45, 45, 0.95);
+            border: 2px solid #ff7f50;
+            color: #e0e0e0;
+            padding: 1rem 2rem;
+            border-radius: 9999px;
+            font-weight: 600;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+            z-index: 1000;
+            transition: opacity 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body>
+    <div class="main-container">
+        <!-- Main Game Content -->
+        <div class="main-content">
+            <h1 class="text-4xl font-extrabold mb-6" id="game-title" style="color: #008080;">FITB.FUN</h1>
+            <div id="call-card-container" class="mb-6 max-w-4xl">
+                <p id="call-card-text" class="text-3xl font-bold italic text-gray-300">Waiting for a question...</p>
+            </div>
+
+            <div id="submitted-cards-container" class="w-full flex-grow flex flex-col justify-center items-center">
+                <!-- Submitted cards will be rendered here -->
+            </div>
+
+            <!-- Winner display (passive 10-foot TV UI; controlled from Judge's sender device) -->
+            <div id="winner-display" class="hidden flex-col items-center justify-center">
+                <h2 class="text-5xl font-extrabold mb-4" style="color: #ff7f50;">Round Winner!</h2>
+                <div id="winner-card" class="card winner-card-highlight my-4 mx-auto"></div>
+                <p id="winner-name" class="text-2xl font-semibold mt-4 text-gray-200"></p>
+                <div id="countdown-wrapper" class="countdown-container">
+                    <div class="countdown-ring">
+                        <svg viewBox="0 0 64 64">
+                            <circle class="countdown-ring-bg" cx="32" cy="32" r="26"></circle>
+                            <circle id="countdown-progress" class="countdown-ring-progress" cx="32" cy="32" r="26"></circle>
+                        </svg>
+                        <span id="countdown-number" class="countdown-number">5</span>
+                    </div>
+                    <span id="countdown-label" class="text-xl font-bold text-gray-200">Next round starting soon...</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Player List Sidebar -->
+        <div class="player-list-container">
+            <div class="mb-4 pb-3 border-b border-gray-700 text-center">
+                <span class="text-xs uppercase tracking-wider text-gray-400 block">Room Code</span>
+                <span id="room-code-display" class="text-2xl font-extrabold tracking-widest text-white">game1</span>
+            </div>
+            <h2 class="text-2xl font-bold mb-4 text-center" style="color: #008080;">Players</h2>
+            <ul id="player-list" class="space-y-3 overflow-hidden">
+                <li class="text-gray-500 text-center">No players connected yet.</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Non-blocking TV Status Toast -->
+    <div id="tv-toast" class="tv-toast hidden"></div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { firebaseConfig, APP_ID as appId, CAST_NAMESPACE } from "./firebase-config.js";
+
+        const initialUrlParams = new URLSearchParams(window.location.search);
+
+        const NEXT_ROUND_DELAY_SECONDS = 5;
+        const RING_CIRCUMFERENCE = 2 * Math.PI * 26;
+        let db = null;
+        let auth = null;
+        let castReceiverContext = null;
+        let isCastRuntime = false;
+        let activeGameId = initialUrlParams.get('gameId') || 'game1';
+        let gameUnsubscribe = null;
+        let toastTimeout = null;
+        let countdownInterval = null;
+        let activeWinnerKey = null;
+
+        const callCardTextEl = document.getElementById('call-card-text');
+        const submittedCardsContainer = document.getElementById('submitted-cards-container');
+        const playerListEl = document.getElementById('player-list');
+        const winnerDisplayEl = document.getElementById('winner-display');
+        const winnerCardEl = document.getElementById('winner-card');
+        const winnerNameEl = document.getElementById('winner-name');
+        const countdownNumberEl = document.getElementById('countdown-number');
+        const countdownProgressEl = document.getElementById('countdown-progress');
+        const countdownLabelEl = document.getElementById('countdown-label');
+        const roomCodeDisplayEl = document.getElementById('room-code-display');
+        const tvToastEl = document.getElementById('tv-toast');
+
+        function stopWinnerCountdown() {
+            if (countdownInterval) {
+                clearInterval(countdownInterval);
+                countdownInterval = null;
+            }
+            activeWinnerKey = null;
+            countdownNumberEl.textContent = String(NEXT_ROUND_DELAY_SECONDS);
+            countdownLabelEl.textContent = 'Next round starting soon...';
+            countdownProgressEl.style.transition = 'none';
+            countdownProgressEl.style.strokeDashoffset = '0';
+        }
+
+        function startWinnerCountdown(winnerKey) {
+            if (activeWinnerKey === winnerKey) {
+                return;
+            }
+            stopWinnerCountdown();
+            activeWinnerKey = winnerKey;
+
+            let secondsLeft = NEXT_ROUND_DELAY_SECONDS;
+            const updateVisuals = () => {
+                if (secondsLeft > 0) {
+                    countdownNumberEl.textContent = String(secondsLeft);
+                    countdownLabelEl.textContent = secondsLeft === 1
+                        ? 'Next round in 1 second...'
+                        : `Next round in ${secondsLeft} seconds...`;
+                } else {
+                    countdownNumberEl.textContent = '!';
+                    countdownLabelEl.textContent = 'Dealing next round...';
+                }
+                countdownNumberEl.classList.remove('countdown-pop');
+                void countdownNumberEl.offsetWidth;
+                countdownNumberEl.classList.add('countdown-pop');
+            };
+
+            countdownProgressEl.style.transition = 'none';
+            countdownProgressEl.style.strokeDashoffset = '0';
+            void countdownProgressEl.getBoundingClientRect();
+            countdownProgressEl.style.transition = `stroke-dashoffset ${NEXT_ROUND_DELAY_SECONDS}s linear`;
+            countdownProgressEl.style.strokeDashoffset = String(RING_CIRCUMFERENCE);
+            updateVisuals();
+
+            countdownInterval = setInterval(() => {
+                secondsLeft = Math.max(0, secondsLeft - 1);
+                updateVisuals();
+                if (secondsLeft <= 0 && countdownInterval) {
+                    clearInterval(countdownInterval);
+                    countdownInterval = null;
+                }
+            }, 1000);
+        }
+
+        function showTvStatus(message, durationMs = 6000) {
+            tvToastEl.textContent = message;
+            tvToastEl.classList.remove('hidden');
+            if (toastTimeout) clearTimeout(toastTimeout);
+            if (durationMs > 0) {
+                toastTimeout = setTimeout(() => {
+                    tvToastEl.classList.add('hidden');
+                }, durationMs);
+            }
+        }
+
+        function setCastApplicationState(statusText) {
+            if (isCastRuntime && castReceiverContext) {
+                try {
+                    castReceiverContext.setApplicationState(statusText);
+                } catch (err) {
+                    console.warn('Unable to update Cast application state:', err);
+                }
+            }
+        }
+
+        function broadcastToSenders(payload) {
+            if (isCastRuntime && castReceiverContext) {
+                try {
+                    // Passing undefined as senderId broadcasts to all connected senders
+                    castReceiverContext.sendCustomMessage(CAST_NAMESPACE, undefined, payload);
+                } catch (err) {
+                    console.warn('Unable to broadcast custom Cast message:', err);
+                }
+            }
+        }
+
+        function getCardFontSize(text = '') {
+            const length = text.length;
+            if (length > 100) return '0.85rem';
+            if (length > 70) return '1rem';
+            if (length > 40) return '1.25rem';
+            return '1.5rem';
+        }
+
+        function createCardTextElement(text = '') {
+            const inner = document.createElement('div');
+            inner.className = 'p-2 w-full h-full flex justify-center items-center text-center';
+            inner.style.fontSize = getCardFontSize(text);
+            inner.textContent = text;
+            return inner;
+        }
+
+        // Initialize Google Cast CAF v3 Web Receiver
+        function initializeCastReceiver() {
+            if (!(window.cast && window.cast.framework && window.cast.framework.CastReceiverContext)) {
+                console.warn('Google Cast Receiver SDK unavailable; running in browser preview mode.');
+                return;
+            }
+
+            try {
+                castReceiverContext = cast.framework.CastReceiverContext.getInstance();
+
+                castReceiverContext.addEventListener(
+                    cast.framework.system.EventType.READY,
+                    () => {
+                        isCastRuntime = true;
+                        console.log('Cast Receiver READY.');
+                        setCastApplicationState(`FITB.FUN - Room ${activeGameId}`);
+                    }
+                );
+
+                castReceiverContext.addEventListener(
+                    cast.framework.system.EventType.SENDER_CONNECTED,
+                    (event) => {
+                        console.log('Cast Sender connected:', event.senderId);
+                        try {
+                            castReceiverContext.sendCustomMessage(CAST_NAMESPACE, event.senderId, {
+                                type: 'RECEIVER_STATE',
+                                gameId: activeGameId
+                            });
+                        } catch (err) {
+                            console.warn('Failed sending initial state to sender:', err);
+                        }
+                    }
+                );
+
+                castReceiverContext.addEventListener(
+                    cast.framework.system.EventType.SENDER_DISCONNECTED,
+                    (event) => {
+                        console.log('Cast Sender disconnected:', event.senderId);
+                    }
+                );
+
+                // Custom message listeners MUST be registered prior to calling context.start()
+                castReceiverContext.addCustomMessageListener(CAST_NAMESPACE, (event) => {
+                    let payload = event.data;
+                    if (typeof payload === 'string') {
+                        try {
+                            payload = JSON.parse(payload);
+                        } catch (e) {
+                            console.warn('Ignored non-JSON custom Cast message:', payload);
+                            return;
+                        }
+                    }
+
+                    if (payload && payload.type === 'SYNC_GAME' && typeof payload.gameId === 'string') {
+                        const requestedGameId = payload.gameId.trim();
+                        if (requestedGameId && requestedGameId !== activeGameId) {
+                            console.log(`Switching receiver to gameId: ${requestedGameId}`);
+                            setupGameListener(requestedGameId);
+                        }
+                        try {
+                            castReceiverContext.sendCustomMessage(CAST_NAMESPACE, event.senderId, {
+                                type: 'GAME_SYNCED',
+                                gameId: activeGameId
+                            });
+                        } catch (err) {
+                            console.warn('Failed acknowledging SYNC_GAME:', err);
+                        }
+                    }
+                });
+
+                const options = new cast.framework.CastReceiverOptions();
+                // Mandatory CAF v3 setting for non-media / game apps so receiver does not idle-timeout after 5 minutes
+                options.disableIdleTimeout = true;
+                options.statusText = `FITB.FUN - Room ${activeGameId}`;
+                options.customNamespaces = {
+                    [CAST_NAMESPACE]: cast.framework.system.MessageType.JSON
+                };
+
+                castReceiverContext.start(options);
+                console.log('CastReceiverContext.start() invoked with CAF v3 options.');
+            } catch (err) {
+                // Allows previewing receiver.html directly in a desktop browser without halting Firebase
+                console.warn('CastReceiverContext start warning (expected outside Cast hardware):', err);
+            }
+        }
+
+        async function initializeFirebase() {
+            const app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+
+            try {
+                await signInAnonymously(auth);
+                console.log('Receiver signed in anonymously to Firebase.');
+            } catch (authErr) {
+                console.warn('Receiver anonymous sign-in failed; continuing with unauthenticated Firestore access:', authErr);
+            }
+        }
+
+        function renderPlayers(players, currentJudgeId) {
+            playerListEl.innerHTML = '';
+            const playerIds = Object.keys(players);
+
+            if (playerIds.length === 0) {
+                const emptyLi = document.createElement('li');
+                emptyLi.className = 'text-gray-500 text-center';
+                emptyLi.textContent = 'No players connected yet.';
+                playerListEl.appendChild(emptyLi);
+                return;
+            }
+
+            playerIds.sort((a, b) => {
+                const nameA = players[a]?.userName || '';
+                const nameB = players[b]?.userName || '';
+                return nameA.localeCompare(nameB);
+            });
+
+            playerIds.forEach((playerId) => {
+                const player = players[playerId] || {};
+                const li = document.createElement('li');
+                li.className = 'flex items-center justify-between';
+
+                const badge = document.createElement('span');
+                const displayName = player.userName || 'Player';
+                const displayScore = typeof player.score === 'number' ? player.score : 0;
+
+                if (playerId === currentJudgeId) {
+                    badge.className = 'judge-highlight font-bold w-full flex justify-between items-center';
+                    const nameSpan = document.createElement('span');
+                    nameSpan.textContent = `${displayName} (Judge)`;
+                    const scoreSpan = document.createElement('span');
+                    scoreSpan.textContent = `${displayScore}`;
+                    badge.appendChild(nameSpan);
+                    badge.appendChild(scoreSpan);
+                } else {
+                    badge.className = 'text-gray-300 w-full flex justify-between items-center px-2 py-1';
+                    const nameSpan = document.createElement('span');
+                    nameSpan.textContent = displayName;
+                    const scoreSpan = document.createElement('span');
+                    scoreSpan.className = 'font-semibold text-gray-400';
+                    scoreSpan.textContent = `${displayScore}`;
+                    badge.appendChild(nameSpan);
+                    badge.appendChild(scoreSpan);
+                }
+
+                li.appendChild(badge);
+                playerListEl.appendChild(li);
+            });
+        }
+
+        function setupGameListener(gameId) {
+            if (!db) return;
+
+            activeGameId = gameId;
+            roomCodeDisplayEl.textContent = activeGameId;
+            setCastApplicationState(`FITB.FUN - Room ${activeGameId}`);
+
+            if (gameUnsubscribe) {
+                gameUnsubscribe();
+                gameUnsubscribe = null;
+            }
+
+            const gameDocRef = doc(db, `/artifacts/${appId}/public/data/games/${activeGameId}`);
+
+            gameUnsubscribe = onSnapshot(gameDocRef, (docSnap) => {
+                // Firebase Modular SDK v9+/v11: exists() is a method, NOT a boolean property!
+                if (docSnap.exists()) {
+                    const data = docSnap.data() || {};
+                    const players = data.players || {};
+                    const currentJudgeId = data.currentJudgeId || null;
+                    const currentCallCard = data.currentCallCard || null;
+                    const submittedAnswers = Array.isArray(data.cardsInPlay) ? data.cardsInPlay : [];
+                    const winningCard = data.winningCard || null;
+
+                    renderPlayers(players, currentJudgeId);
+
+                    if (winningCard) {
+                        submittedCardsContainer.classList.add('hidden');
+                        winnerDisplayEl.classList.remove('hidden');
+                        winnerDisplayEl.classList.add('flex');
+
+                        callCardTextEl.textContent = currentCallCard?.value || '';
+
+                        winnerCardEl.innerHTML = '';
+                        winnerCardEl.appendChild(createCardTextElement(winningCard.value || ''));
+
+                        const winnerUserName = players[winningCard.submittedBy]?.userName || 'Unknown Player';
+                        winnerNameEl.textContent = `Submitted by: ${winnerUserName}`;
+
+                        const winnerKey = `${winningCard.submittedBy || ''}|${winningCard.value || ''}|${currentJudgeId || ''}`;
+                        startWinnerCountdown(winnerKey);
+
+                        setCastApplicationState(`FITB.FUN - Winner: ${winnerUserName}`);
+                        broadcastToSenders({
+                            type: 'ROUND_WINNER',
+                            gameId: activeGameId,
+                            winnerName: winnerUserName
+                        });
+                    } else {
+                        stopWinnerCountdown();
+                        winnerDisplayEl.classList.add('hidden');
+                        winnerDisplayEl.classList.remove('flex');
+                        submittedCardsContainer.classList.remove('hidden');
+
+                        callCardTextEl.textContent = currentCallCard?.value
+                            ? `Question: ${currentCallCard.value}`
+                            : 'Waiting for a question...';
+
+                        submittedCardsContainer.innerHTML = '';
+
+                        if (submittedAnswers.length > 0) {
+                            const heading = document.createElement('h2');
+                            heading.className = 'text-2xl font-bold mb-4';
+                            heading.textContent = `Submitted Cards (${submittedAnswers.length}):`;
+                            submittedCardsContainer.appendChild(heading);
+
+                            const cardGridEl = document.createElement('div');
+                            cardGridEl.className = 'card-grid';
+                            submittedAnswers.forEach((card) => {
+                                const cardEl = document.createElement('div');
+                                cardEl.className = 'card';
+                                cardEl.appendChild(createCardTextElement(card?.value || ''));
+                                cardGridEl.appendChild(cardEl);
+                            });
+                            submittedCardsContainer.appendChild(cardGridEl);
+                        } else {
+                            const waitingMsg = document.createElement('div');
+                            waitingMsg.className = 'text-xl text-gray-400 italic mt-8';
+                            waitingMsg.textContent = 'Players are submitting their answers...';
+                            submittedCardsContainer.appendChild(waitingMsg);
+                        }
+
+                        setCastApplicationState(`FITB.FUN - Room ${activeGameId} (${Object.keys(players).length} players)`);
+                    }
+                } else {
+                    callCardTextEl.textContent = 'Waiting for players to join...';
+                    submittedCardsContainer.classList.remove('hidden');
+                    submittedCardsContainer.innerHTML = '<div class="text-xl text-gray-400 italic mt-4">Open FITB.FUN on your phone or browser to start the game.</div>';
+                    winnerDisplayEl.classList.add('hidden');
+                    winnerDisplayEl.classList.remove('flex');
+                    playerListEl.innerHTML = '<li class="text-gray-500 text-center">No active game session yet.</li>';
+                }
+            }, (err) => {
+                console.error('Firestore game listener error on receiver:', err);
+                showTvStatus('Unable to read game state (check Firestore permissions).', 10000);
+            });
+        }
+
+        async function bootstrapReceiver() {
+            // Start CAF v3 Receiver handshake immediately so Cast OS never times out waiting for context.start()
+            initializeCastReceiver();
+
+            try {
+                await initializeFirebase();
+                setupGameListener(activeGameId);
+            } catch (err) {
+                console.error('Receiver initialization error:', err);
+                showTvStatus('Firebase initialization error on receiver.', 10000);
+            }
+        }
+
+        bootstrapReceiver();
+    </script>
+</body>
+</html>

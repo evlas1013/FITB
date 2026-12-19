@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FITB.FUN — Cast Receiver</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='14' y='8' width='36' height='46' rx='8' fill='%23ff6b4a' transform='rotate(-10 32 31)'/%3E%3Crect x='16' y='10' width='36' height='46' rx='8' fill='%23fffdf7' stroke='%2314b8a6' stroke-width='4' transform='rotate(6 34 33)'/%3E%3Crect x='24' y='34' width='20' height='5' rx='2.5' fill='%23fbbf24' transform='rotate(6 34 33)'/%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Official Google Cast CAF v3 Web Receiver SDK -->
+  <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+</head>
+<body class="tv-body">
+  <div class="tv-container">
+    <!-- Main Game Stage -->
+    <main class="tv-main glass-panel">
+      <div class="flex items-center gap-3">
+        <svg viewBox="0 0 64 64" class="brand-icon" aria-hidden="true">
+          <rect x="14" y="8" width="36" height="46" rx="8" fill="#ff6b4a" transform="rotate(-10 32 31)" />
+          <rect x="16" y="10" width="36" height="46" rx="8" fill="#fffdf7" stroke="#14b8a6" stroke-width="4" transform="rotate(6 34 33)" />
+          <rect x="24" y="34" width="20" height="5" rx="2.5" fill="#fbbf24" transform="rotate(6 34 33)" />
+        </svg>
+        <h1 class="text-4xl font-display font-bold brand-wordmark" id="game-title">FITB.FUN</h1>
+      </div>
+
+      <!-- Prompt Card -->
+      <div id="call-card-container" class="card-prompt max-w-4xl w-full my-4">
+        <p id="call-card-text" class="text-3xl font-bold text-white">Waiting for a prompt...</p>
+      </div>
+
+      <!-- Submitted Cards -->
+      <div id="submitted-cards-container" class="w-full flex-grow flex flex-col justify-center items-center"></div>
+
+      <!-- Winner Celebration + Countdown Ring -->
+      <div id="winner-display" class="hidden flex-col items-center justify-center flex-grow">
+        <span class="pill pill-gold font-display text-base mb-3 px-4 py-1">🏆 Round Winner!</span>
+        <div id="winner-card" class="card-playing card-static winner-card-highlight my-2 mx-auto"></div>
+        <p id="winner-name" class="text-2xl font-display font-bold mt-3 text-white"></p>
+        <div id="countdown-wrapper" class="countdown-container">
+          <div class="countdown-ring">
+            <svg viewBox="0 0 64 64">
+              <circle class="countdown-ring-bg" cx="32" cy="32" r="26"></circle>
+              <circle id="countdown-progress" class="countdown-ring-progress" cx="32" cy="32" r="26"></circle>
+            </svg>
+            <span id="countdown-number" class="countdown-number">5</span>
+          </div>
+          <span id="countdown-label" class="text-xl font-display font-bold text-amber-200">
+            Next round starting soon...
+          </span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Leaderboard Sidebar -->
+    <aside class="tv-sidebar glass-panel">
+      <div class="glass-subpanel p-3.5 text-center mb-5">
+        <span class="text-xs uppercase tracking-widest text-teal-300 font-bold block">Room Code</span>
+        <button
+          id="room-code-btn"
+          type="button"
+          class="w-full mt-0.5 rounded-lg py-1 px-2 hover:bg-white/10 transition cursor-pointer"
+          title="Click to switch room code"
+        >
+          <span id="room-code-display" class="text-2xl font-display font-bold tracking-widest text-white block truncate">game1</span>
+          <span id="room-code-hint" class="text-[10px] uppercase tracking-wider text-slate-400">Click to change</span>
+        </button>
+        <form id="room-code-form" class="hidden mt-2 flex flex-col gap-2">
+          <input
+            id="room-code-input"
+            type="text"
+            maxlength="100"
+            placeholder="Enter room code..."
+            class="input-modern text-center font-display tracking-wider py-1.5 px-2 text-base"
+          />
+          <div class="flex gap-2">
+            <button type="submit" class="btn-3d btn-teal btn-sm flex-1 py-1.5">Join</button>
+            <button id="room-code-cancel" type="button" class="btn-3d btn-ghost btn-sm flex-1 py-1.5">Cancel</button>
+          </div>
+        </form>
+      </div>
+      <h2 class="text-2xl font-display font-bold mb-4 text-center text-amber-300">Scoreboard</h2>
+      <ul id="player-list" class="space-y-3 overflow-y-auto flex-grow pr-1">
+        <li class="text-slate-400 text-center italic">No players connected yet.</li>
+      </ul>
+
+      <!-- Dynamic Scan-to-Join QR Code -->
+      <div class="qr-join-card mt-4">
+        <img id="join-qr-img" class="qr-join-img" alt="Scan to join game" />
+        <div class="text-center">
+          <span class="block text-xs font-display font-bold uppercase tracking-wider text-teal-300">
+            Scan to Join
+          </span>
+          <span id="join-qr-room" class="block text-xs text-slate-300 truncate max-w-[160px]">
+            game1
+          </span>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div id="tv-toast" class="tv-toast hidden"></div>
+
+  <footer class="site-credit site-credit-tv">Created by Nick Salve with help from Gemini</footer>
+
+  <script type="module" src="/src/receiver.ts"></script>
+</body>
+</html>

@@ -1,8 +1,78 @@
-<html>
-    <head>
-        <script src="//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
-    </head>
-    <body>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FITB.FUN — Party Card Game</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='14' y='8' width='36' height='46' rx='8' fill='%23ff6b4a' transform='rotate(-10 32 31)'/%3E%3Crect x='16' y='10' width='36' height='46' rx='8' fill='%23fffdf7' stroke='%2314b8a6' stroke-width='4' transform='rotate(6 34 33)'/%3E%3Crect x='24' y='34' width='20' height='5' rx='2.5' fill='%23fbbf24' transform='rotate(6 34 33)'/%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-5">
+  <main class="glass-panel max-w-xl w-full p-8 sm:p-10 text-center flex flex-col items-center gap-7">
+    <!-- Custom Stacked Cards SVG Emblem -->
+    <div class="relative w-28 h-24 flex items-center justify-center" aria-hidden="true">
+      <svg viewBox="0 0 120 100" class="w-full h-full drop-shadow-2xl">
+        <g transform="rotate(-14 52 54)">
+          <rect x="20" y="14" width="54" height="72" rx="12" fill="#ff6b4a" />
+          <rect x="27" y="24" width="26" height="5" rx="2.5" fill="rgba(255,255,255,0.45)" />
+        </g>
+        <g transform="rotate(9 68 50)">
+          <rect x="44" y="10" width="56" height="76" rx="12" fill="#fffdf7" stroke="#14b8a6" stroke-width="5" />
+          <rect x="55" y="34" width="34" height="6" rx="3" fill="#1e1938" opacity="0.8" />
+          <rect x="55" y="47" width="22" height="6" rx="3" fill="#1e1938" opacity="0.4" />
+          <rect x="55" y="61" width="34" height="7" rx="3.5" fill="#fbbf24" />
+        </g>
+      </svg>
+    </div>
 
-    </body>
+    <div class="space-y-3">
+      <h1 class="text-5xl sm:text-6xl font-display font-bold brand-wordmark leading-tight">
+        FITB.FUN
+      </h1>
+      <p class="text-base sm:text-lg text-slate-300 max-w-md mx-auto">
+        The laugh-out-loud fill-in-the-blank party game. Grab your phone, cast to the TV, and crown the funniest answer.
+      </p>
+    </div>
+
+    <form id="join-form" class="w-full max-w-sm flex flex-col gap-3">
+      <label for="room-code-input" class="text-xs font-bold uppercase tracking-widest text-teal-300 text-left pl-1">
+        Room Code
+      </label>
+      <div class="flex gap-2">
+        <input
+          id="room-code-input"
+          type="text"
+          maxlength="100"
+          value=""
+          placeholder="Generating room..."
+          class="input-modern text-center font-display text-lg tracking-wider"
+        />
+        <button
+          id="reroll-room-btn"
+          type="button"
+          class="btn-3d btn-ghost btn-sm px-4 shrink-0"
+          title="Generate a different room code"
+          aria-label="Generate a different room code"
+        >
+          ↻
+        </button>
+      </div>
+      <button type="submit" class="btn-3d btn-teal text-lg w-full mt-1">
+        Play Game
+      </button>
+      <button id="open-display-btn" type="button" class="btn-3d btn-gold btn-sm w-full">
+        Open as TV Display
+      </button>
+    </form>
+
+    <div class="flex flex-wrap justify-center gap-3 pt-1">
+      <a href="DeckEditor.html" class="btn-3d btn-coral btn-sm">Edit Decks</a>
+      <a href="settings.html" class="btn-3d btn-ghost btn-sm">Deck Settings</a>
+    </div>
+  </main>
+
+  <footer class="site-credit">Created by Nick Salve with help from Gemini</footer>
+
+  <script type="module" src="/src/index.ts"></script>
+</body>
 </html>

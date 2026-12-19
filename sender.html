@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FITB.FUN — Play</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='14' y='8' width='36' height='46' rx='8' fill='%23ff6b4a' transform='rotate(-10 32 31)'/%3E%3Crect x='16' y='10' width='36' height='46' rx='8' fill='%23fffdf7' stroke='%2314b8a6' stroke-width='4' transform='rotate(6 34 33)'/%3E%3Crect x='24' y='34' width='20' height='5' rx='2.5' fill='%23fbbf24' transform='rotate(6 34 33)'/%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!--
+    Google Cast Web Sender Standard:
+    Define __onGCastApiAvailable synchronously in a non-module script BEFORE loading cast_sender.js
+  -->
+  <script>
+    window.__castApiState = { ready: false, available: false };
+    window['__onGCastApiAvailable'] = function (isAvailable) {
+      const available = Boolean(isAvailable);
+      window.__castApiState = { ready: true, available: available };
+      window.dispatchEvent(
+        new CustomEvent('gcast-api-ready', {
+          detail: { isAvailable: available },
+        })
+      );
+    };
+  </script>
+  <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1" async></script>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start sm:justify-center p-3 sm:p-6">
+  <!-- Subtle Top-Right Google Cast Launcher -->
+  <div id="cast-container" class="no-devices" title="Cast game board to TV">
+    <google-cast-launcher></google-cast-launcher>
+  </div>
+
+  <main class="glass-panel max-w-4xl w-full p-4 sm:p-8 flex flex-col items-center gap-4">
+    <!-- Top Brand & Player Meta Bar -->
+    <header class="w-full flex flex-col items-center gap-2.5 pr-8 sm:pr-0">
+      <a href="index.html" class="brand-logo text-2xl sm:text-3xl">
+        <svg viewBox="0 0 64 64" class="brand-icon" aria-hidden="true">
+          <rect x="14" y="8" width="36" height="46" rx="8" fill="#ff6b4a" transform="rotate(-10 32 31)" />
+          <rect x="16" y="10" width="36" height="46" rx="8" fill="#fffdf7" stroke="#14b8a6" stroke-width="4" transform="rotate(6 34 33)" />
+          <rect x="24" y="34" width="20" height="5" rx="2.5" fill="#fbbf24" transform="rotate(6 34 33)" />
+        </svg>
+        <span class="brand-wordmark">FITB.FUN</span>
+      </a>
+
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <button
+          id="user-id-display"
+          type="button"
+          class="pill hover:bg-white/15 cursor-pointer transition"
+          title="Tap to edit your name"
+        >
+          Loading...
+        </button>
+        <span id="game-id-display" class="pill pill-teal">Room: game1</span>
+        <span id="role-badge" class="pill pill-teal">Player</span>
+      </div>
+    </header>
+
+    <!-- Collapsible Username Editor -->
+    <div id="username-input-panel" class="hidden w-full max-w-sm glass-subpanel p-3 flex items-center gap-2">
+      <input
+        id="user-id-input"
+        type="text"
+        maxlength="60"
+        class="input-modern py-2"
+        placeholder="Enter a nickname"
+      />
+      <button id="save-user-id" type="button" class="btn-3d btn-teal btn-sm shrink-0" disabled>
+        Save
+      </button>
+    </div>
+
+    <!-- Active Prompt Card -->
+    <section id="call-card-box" class="hidden w-full max-w-2xl">
+      <div class="card-prompt text-center">
+        <span class="block text-xs uppercase tracking-widest text-teal-300 font-bold mb-1.5 font-sans">
+          Prompt Card
+        </span>
+        <p id="call-card-preview" class="text-lg sm:text-2xl font-semibold"></p>
+      </div>
+    </section>
+
+    <!-- Player Hand / Judge View / Waiting View / Winner View -->
+    <section id="player-screen" class="w-full flex flex-col items-center gap-2">
+      <h2 id="hand-title" class="text-xl sm:text-2xl font-display font-bold text-center text-white">
+        Your Hand
+      </h2>
+      <div id="player-hand" class="card-grid">
+        <div class="card-placeholder">Shuffling the deck...</div>
+      </div>
+    </section>
+
+    <footer class="w-full flex flex-wrap justify-center gap-3 pt-1">
+      <button id="refresh-hand-btn" type="button" class="btn-3d btn-coral btn-sm hidden">
+        Refresh Hand
+      </button>
+      <button id="leave-game-btn" type="button" class="btn-3d btn-ghost btn-sm">
+        Leave Game
+      </button>
+    </footer>
+  </main>
+
+  <footer class="site-credit">Created by Nick Salve with help from Gemini</footer>
+
+  <!-- Custom Modal -->
+  <div id="modal" class="modal hidden">
+    <div class="modal-content">
+      <p id="modal-message" class="text-lg font-semibold mb-5"></p>
+      <button id="modal-close-btn" type="button" class="btn-3d btn-teal btn-sm px-8">OK</button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/sender.ts"></script>
+</body>
+</html>
