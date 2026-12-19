@@ -738,17 +738,115 @@ google-cast-launcher {
 }
 
 .tv-main {
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  padding: 1rem 1.35rem;
+  padding: 1rem 1.35rem 1.15rem;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
   align-items: center;
   text-align: center;
   gap: 0.5rem;
-  overflow: hidden;
+  overflow: visible;
+}
+
+.tv-main > :not(.tv-hex-bg):not(.site-credit-tv) {
+  position: relative;
+  z-index: 1;
+}
+
+.tv-hex-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.85;
+}
+
+@keyframes starTwinkle {
+  0%,
+  100% {
+    opacity: var(--star-min, 0.1);
+  }
+  45% {
+    opacity: var(--star-max, 0.5);
+  }
+  70% {
+    opacity: calc(var(--star-min, 0.1) + 0.12);
+  }
+}
+
+@keyframes slowSpin {
+  from {
+    rotate: 0deg;
+  }
+  to {
+    rotate: 360deg;
+  }
+}
+
+.tv-hex-bg .ambient-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation:
+    starTwinkle var(--star-dur, 9s) ease-in-out var(--star-delay, 0s) infinite,
+    slowSpin 42s linear var(--star-delay, 0s) infinite;
+}
+
+@keyframes hexEnergyPulse {
+  0%,
+  100% {
+    stroke-opacity: 0.45;
+  }
+  50% {
+    stroke-opacity: 1;
+  }
+}
+
+@keyframes pulseDotGlow {
+  0%,
+  100% {
+    opacity: 0.42;
+    scale: 0.85;
+  }
+  50% {
+    opacity: 1;
+    scale: 1.25;
+  }
+}
+
+.tv-hex-bg .hex-outline,
+.tv-hex-bg .hex-trace {
+  animation: hexEnergyPulse var(--hex-dur, 10s) ease-in-out var(--hex-delay, 0s) infinite;
+}
+
+.tv-hex-bg .hex-pulse-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation:
+    pulseDotGlow var(--pulse-dur, 3s) ease-in-out var(--pulse-delay, 0s) infinite,
+    slowSpin 28s linear var(--pulse-delay, 0s) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-hex-bg .hex-pulses {
+    display: none;
+  }
+
+  .tv-hex-bg .hex-outline,
+  .tv-hex-bg .hex-trace {
+    animation: none;
+  }
+
+  .tv-hex-bg .ambient-star {
+    animation: none;
+    opacity: 0.25;
+  }
 }
 
 .tv-main .card-prompt {
@@ -1209,11 +1307,16 @@ google-cast-launcher {
 }
 
 .site-credit-tv {
-  position: fixed;
-  bottom: 1.2vh;
+  position: absolute;
+  bottom: 0;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, 50%);
   margin-top: 0;
+  padding: 0 0.75rem;
+  background: #140f32;
+  border-radius: 9999px;
+  line-height: 1.25;
+  white-space: nowrap;
   pointer-events: none;
 }
 

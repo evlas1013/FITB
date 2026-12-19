@@ -6,6 +6,7 @@ import {
   getDoc,
   getDocs,
   initializeFirestore,
+  runTransaction,
   setDoc,
   type Firestore,
 } from 'firebase/firestore';
@@ -154,6 +155,119 @@ export function drawRandomCard(responseCards: Card[], existingHand: Card[]): Car
     throw new Error('Cannot draw a card from an empty response deck.');
   }
   return { value: picked.value, type: picked.type === 'call' ? 'call' : 'response' };
+}
+
+export async function drawCallCardWithDiscard(
+  db: Firestore,
+  gameId: string,
+  callCards: Card[],
+  extraUpdates: Record<string, unknown> = {}
+): Promise<Card> {
+  if (callCards.length === 0) {
+    throw new Error('Cannot draw a call card from an empty call deck.');
+  }
+  const gameRef = doc(db, gameDocPath(gameId));
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(gameRef);
+    const data = snap.exists() ? (snap.data() as Partial<GameState>) : undefined;
+    const currentVal = data?.currentCallCard?.value;
+    const prevDiscarded = Array.isArray(data?.discardedCalls) ? data.discardedCalls : [];
+    const discardedSet = new Set(prevDiscarded);
+    if (currentVal) {
+      discardedSet.add(currentVal);
+    }
+
+    let pool = callCards.filter((card) => card.value && !discardedSet.has(card.value));
+    let nextDiscarded = [...prevDiscarded];
+
+    if (pool.length === 0) {
+      // Draw deck exhausted: reshuffle discard pile (avoiding immediate repeat when possible).
+      nextDiscarded = currentVal && callCards.length > 1 ? [currentVal] : [];
+      pool =
+        currentVal && callCards.length > 1
+          ? callCards.filter((card) => card.value !== currentVal)
+          : [...callCards];
+    }
+
+    const pickedRaw = pool[Math.floor(Math.random() * pool.length)] ?? callCards[0];
+    if (!pickedRaw) {
+      throw new Error('Cannot draw a call card from an empty call deck.');
+    }
+    const picked: Card = { value: pickedRaw.value, type: 'call' };
+    if (!nextDiscarded.includes(picked.value)) {
+      nextDiscarded.push(picked.value);
+    }
+
+    if (snap.exists()) {
+      tx.update(gameRef, {
+        ...extraUpdates,
+        currentCallCard: picked,
+        discardedCalls: nextDiscarded,
+      });
+    }
+    return picked;
+  });
+}
+
+export async function drawResponseCardsWithDiscard(
+  db: Firestore,
+  gameId: string,
+  responseCards: Card[],
+  count: number,
+  existingHand: Card[]
+): Promise<Card[]> {
+  if (count <= 0) return [];
+  if (responseCards.length === 0) {
+    throw new Error('Cannot draw a card from an empty response deck.');
+  }
+
+  const gameRef = doc(db, gameDocPath(gameId));
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(gameRef);
+    const data = snap.exists() ? (snap.data() as Partial<GameState>) : undefined;
+    let nextDiscarded = Array.isArray(data?.discardedResponses)
+      ? [...data.discardedResponses]
+      : [];
+
+    const drawn: Card[] = [];
+    const handValues = new Set(existingHand.map((c) => c.value));
+
+    for (let i = 0; i < count; i++) {
+      const drawnValues = new Set([...handValues, ...drawn.map((c) => c.value)]);
+      const discardedSet = new Set(nextDiscarded);
+
+      let pool = responseCards.filter(
+        (card) => card.value && !discardedSet.has(card.value) && !drawnValues.has(card.value)
+      );
+
+      if (pool.length === 0) {
+        // Draw deck exhausted: reshuffle discard pile (keeping cards drawn in this batch).
+        nextDiscarded = drawn.map((c) => c.value);
+        pool = responseCards.filter((card) => card.value && !drawnValues.has(card.value));
+        if (pool.length === 0) {
+          pool = [...responseCards];
+        }
+      }
+
+      const pickedRaw = pool[Math.floor(Math.random() * pool.length)];
+      if (!pickedRaw) {
+        throw new Error('Cannot draw a card from an empty response deck.');
+      }
+      const picked: Card = {
+        value: pickedRaw.value,
+        type: pickedRaw.type === 'call' ? 'call' : 'response',
+      };
+      drawn.push(picked);
+      if (!nextDiscarded.includes(picked.value)) {
+        nextDiscarded.push(picked.value);
+      }
+    }
+
+    if (snap.exists()) {
+      tx.update(gameRef, { discardedResponses: nextDiscarded });
+    }
+    return drawn;
+  });
 }
 
 export async function fetchNameComponents(

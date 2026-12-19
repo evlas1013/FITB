@@ -13,6 +13,104 @@
   <div class="tv-container">
     <!-- Main Game Stage -->
     <main class="tv-main glass-panel">
+      <!-- Subtle Geometric Hexagon Circuit Background -->
+      <svg
+        class="tv-hex-bg"
+        viewBox="0 0 1000 600"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+      >
+        <defs>
+          <filter id="hex-glow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="2.5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <path id="gemini-spark" d="M 0 -3.5 Q 0 0 3.5 0 Q 0 0 0 3.5 Q 0 0 -3.5 0 Q 0 0 0 -3.5 Z" />
+          <path id="hex-path-1" d="M 130 68 L 184 99 L 184 161 L 130 192 L 76 161 L 76 99 Z" />
+          <path id="hex-path-2" d="M 865 65 L 921 98 L 921 162 L 865 195 L 809 162 L 809 98 Z" />
+          <path id="hex-path-3" d="M 185 391 L 240 423 L 240 487 L 185 519 L 130 487 L 130 423 Z" />
+          <path id="hex-path-4" d="M 815 388 L 869 419 L 869 481 L 815 512 L 761 481 L 761 419 Z" />
+          <path id="hex-circuit-a" d="M 25 270 L 130 270 L 184 161 L 253 142 L 300 169 L 448 260" />
+          <path id="hex-circuit-b" d="M 975 310 L 865 310 L 815 388 L 695 388 L 648 320 L 552 320" />
+        </defs>
+
+        <!-- Ambient twinkling Gemini sparks -->
+        <g class="hex-stars">
+          <g transform="translate(58 52) scale(0.95)"><use href="#gemini-spark" class="ambient-star" fill="#e2e8f0" style="--star-dur: 7.5s; --star-delay: -1.2s; --star-min: 0.1; --star-max: 0.58;" /></g>
+          <g transform="translate(215 48) scale(0.75)"><use href="#gemini-spark" class="ambient-star" fill="#5eead4" style="--star-dur: 9.2s; --star-delay: -4.8s; --star-min: 0.08; --star-max: 0.48;" /></g>
+          <g transform="translate(412 76) scale(1.05)"><use href="#gemini-spark" class="ambient-star" fill="#fde68a" style="--star-dur: 11s; --star-delay: -2.5s; --star-min: 0.1; --star-max: 0.54;" /></g>
+          <g transform="translate(588 54) scale(0.85)"><use href="#gemini-spark" class="ambient-star" fill="#e2e8f0" style="--star-dur: 8.4s; --star-delay: -6.1s; --star-min: 0.08; --star-max: 0.5;" /></g>
+          <g transform="translate(765 42) scale(0.95)"><use href="#gemini-spark" class="ambient-star" fill="#5eead4" style="--star-dur: 10.5s; --star-delay: -3.4s; --star-min: 0.12; --star-max: 0.55;" /></g>
+          <g transform="translate(952 72) scale(1.1)"><use href="#gemini-spark" class="ambient-star" fill="#e2e8f0" style="--star-dur: 12.2s; --star-delay: -7.9s; --star-min: 0.1; --star-max: 0.58;" /></g>
+          <g transform="translate(45 340) scale(0.85)"><use href="#gemini-spark" class="ambient-star" fill="#fde68a" style="--star-dur: 9.8s; --star-delay: -5.3s; --star-min: 0.08; --star-max: 0.48;" /></g>
+          <g transform="translate(356 285) scale(0.95)"><use href="#gemini-spark" class="ambient-star" fill="#e2e8f0" style="--star-dur: 8.1s; --star-delay: -1.7s; --star-min: 0.1; --star-max: 0.52;" /></g>
+          <g transform="translate(628 252) scale(0.75)"><use href="#gemini-spark" class="ambient-star" fill="#5eead4" style="--star-dur: 11.6s; --star-delay: -8.2s; --star-min: 0.08; --star-max: 0.48;" /></g>
+          <g transform="translate(944 238) scale(0.95)"><use href="#gemini-spark" class="ambient-star" fill="#fde68a" style="--star-dur: 10.1s; --star-delay: -4.1s; --star-min: 0.1; --star-max: 0.55;" /></g>
+          <g transform="translate(72 542) scale(1.05)"><use href="#gemini-spark" class="ambient-star" fill="#5eead4" style="--star-dur: 9.4s; --star-delay: -2.9s; --star-min: 0.1; --star-max: 0.52;" /></g>
+          <g transform="translate(318 536) scale(0.85)"><use href="#gemini-spark" class="ambient-star" fill="#e2e8f0" style="--star-dur: 12.8s; --star-delay: -9.5s; --star-min: 0.08; --star-max: 0.5;" /></g>
+          <g transform="translate(485 488) scale(0.95)"><use href="#gemini-spark" class="ambient-star" fill="#fde68a" style="--star-dur: 8.9s; --star-delay: -3.8s; --star-min: 0.1; --star-max: 0.54;" /></g>
+          <g transform="translate(655 548) scale(1.05)"><use href="#gemini-spark" class="ambient-star" fill="#e2e8f0" style="--star-dur: 10.7s; --star-delay: -6.7s; --star-min: 0.1; --star-max: 0.56;" /></g>
+          <g transform="translate(932 532) scale(0.85)"><use href="#gemini-spark" class="ambient-star" fill="#5eead4" style="--star-dur: 9.6s; --star-delay: -1.4s; --star-min: 0.08; --star-max: 0.48;" /></g>
+        </g>
+
+        <!-- Static subtle hexagon outlines & traces -->
+        <g fill="none" stroke="rgba(45, 212, 191, 0.08)" stroke-width="1.2">
+          <use class="hex-outline" href="#hex-path-1" style="--hex-dur: 18s; --hex-delay: 0s;" />
+          <use class="hex-outline" href="#hex-path-2" style="--hex-dur: 22s; --hex-delay: -6s;" />
+          <use class="hex-outline" href="#hex-path-3" style="--hex-dur: 20s; --hex-delay: -10s;" />
+          <use class="hex-outline" href="#hex-path-4" style="--hex-dur: 24s; --hex-delay: -4s;" />
+          <polygon class="hex-outline" style="--hex-dur: 26s; --hex-delay: -8s;" points="300,61 347,88 347,142 300,169 253,142 253,88" />
+          <polygon class="hex-outline" style="--hex-dur: 28s; --hex-delay: -14s;" points="695,71 742,98 742,152 695,179 648,152 648,98" />
+          <polygon class="hex-outline" style="--hex-dur: 23s; --hex-delay: -3s;" points="500,230 552,260 552,320 500,350 448,320 448,260" />
+        </g>
+        <g fill="none" stroke="rgba(251, 191, 36, 0.06)" stroke-width="1">
+          <use class="hex-trace" href="#hex-circuit-a" style="--hex-dur: 17s; --hex-delay: -2s;" />
+          <use class="hex-trace" href="#hex-circuit-b" style="--hex-dur: 19s; --hex-delay: -9s;" />
+        </g>
+
+        <!-- Electricity Gemini sparks tracing hexagons & circuit paths -->
+        <g filter="url(#hex-glow)" class="hex-pulses">
+          <g>
+            <use href="#gemini-spark" class="hex-pulse-dot" fill="rgba(45, 212, 191, 0.8)" style="--pulse-dur: 5.6s; --pulse-delay: 0s;" />
+            <animateMotion dur="36s" repeatCount="indefinite" rotate="auto">
+              <mpath href="#hex-path-1" />
+            </animateMotion>
+          </g>
+          <g>
+            <use href="#gemini-spark" class="hex-pulse-dot" fill="rgba(251, 191, 36, 0.76)" style="--pulse-dur: 6.6s; --pulse-delay: -2.2s;" />
+            <animateMotion dur="44s" begin="-12s" repeatCount="indefinite" rotate="auto">
+              <mpath href="#hex-path-2" />
+            </animateMotion>
+          </g>
+          <g>
+            <use href="#gemini-spark" class="hex-pulse-dot" fill="rgba(45, 212, 191, 0.74)" style="--pulse-dur: 6.2s; --pulse-delay: -1.4s;" />
+            <animateMotion dur="40s" begin="-20s" repeatCount="indefinite" rotate="auto">
+              <mpath href="#hex-path-3" />
+            </animateMotion>
+          </g>
+          <g>
+            <use href="#gemini-spark" class="hex-pulse-dot" fill="rgba(255, 107, 74, 0.7)" style="--pulse-dur: 7.2s; --pulse-delay: -4.0s;" />
+            <animateMotion dur="48s" begin="-8s" repeatCount="indefinite" rotate="auto">
+              <mpath href="#hex-path-4" />
+            </animateMotion>
+          </g>
+          <g>
+            <use href="#gemini-spark" class="hex-pulse-dot" fill="rgba(94, 234, 212, 0.78)" style="--pulse-dur: 5.2s; --pulse-delay: -0.8s;" />
+            <animateMotion dur="30s" repeatCount="indefinite" rotate="auto">
+              <mpath href="#hex-circuit-a" />
+            </animateMotion>
+          </g>
+          <g>
+            <use href="#gemini-spark" class="hex-pulse-dot" fill="rgba(251, 191, 36, 0.74)" style="--pulse-dur: 6.0s; --pulse-delay: -3.2s;" />
+            <animateMotion dur="34s" begin="-16s" repeatCount="indefinite" rotate="auto">
+              <mpath href="#hex-circuit-b" />
+            </animateMotion>
+          </g>
+        </g>
+      </svg>
       <div class="flex items-center gap-2 shrink-0">
         <svg viewBox="0 0 64 64" class="brand-icon !w-8 !h-8" aria-hidden="true">
           <rect x="14" y="8" width="36" height="46" rx="8" fill="#ff6b4a" transform="rotate(-10 32 31)" />
@@ -48,6 +146,8 @@
           </span>
         </div>
       </div>
+
+      <footer class="site-credit site-credit-tv">Created by Nick Salve with help from Gemini</footer>
     </main>
 
     <!-- Leaderboard Sidebar -->
@@ -98,8 +198,6 @@
   </div>
 
   <div id="tv-toast" class="tv-toast hidden"></div>
-
-  <footer class="site-credit site-credit-tv">Created by Nick Salve with help from Gemini</footer>
 
   <script type="module" src="/src/receiver.ts"></script>
 </body>

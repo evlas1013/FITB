@@ -28,7 +28,8 @@ import type {
   UserProfile,
 } from './types/game';
 import {
-  drawRandomCard,
+  drawCallCardWithDiscard,
+  drawResponseCardsWithDiscard,
   gameDocPath,
   generateRandomUserName,
   initFirebaseServices,
@@ -875,10 +876,8 @@ async function resetGame(): Promise<void> {
       return;
     }
 
-    const newCallCard = callCards[Math.floor(Math.random() * callCards.length)];
-    await updateDoc(castGameStateRef, {
+    await drawCallCardWithDiscard(db, castGameId, callCards, {
       cardsInPlay: [],
-      currentCallCard: newCallCard,
       currentJudgeId: nextJudgeId,
       winningCard: null,
       earlyJudgingUnlocked: false,
@@ -918,8 +917,15 @@ async function refillHandToFive(): Promise<void> {
       return;
     }
 
-    while (hand.length < HAND_SIZE) {
-      const newCard = drawRandomCard(responseCards, hand);
+    const needed = HAND_SIZE - hand.length;
+    const drawnCards = await drawResponseCardsWithDiscard(
+      db,
+      castGameId,
+      responseCards,
+      needed,
+      hand
+    );
+    for (const newCard of drawnCards) {
       if (lastPlayedIndex >= 0 && lastPlayedIndex <= hand.length) {
         hand.splice(lastPlayedIndex, 0, newCard);
         lastPlayedIndex = -1;
@@ -964,15 +970,13 @@ async function refreshHand(): Promise<void> {
       return;
     }
 
-    const oldValues = new Set(playerHand.map((c) => c.value));
-    const freshPool = responseCards.filter((c) => !oldValues.has(c.value));
-    const newHand: Card[] = [];
-
-    for (let i = 0; i < HAND_SIZE; i++) {
-      const candidatePool = freshPool.length > 0 ? freshPool : responseCards;
-      const drawn = drawRandomCard(candidatePool, newHand);
-      newHand.push(drawn);
-    }
+    const newHand = await drawResponseCardsWithDiscard(
+      db,
+      castGameId,
+      responseCards,
+      HAND_SIZE,
+      playerHand
+    );
 
     selectedCardIndex = -1;
     lastPlayedIndex = -1;
@@ -1221,8 +1225,7 @@ function initializeGame(): void {
       if (!gameData.currentCallCard) {
         const { callCards } = await loadActiveDeckCards(db, castGameId);
         if (callCards.length > 0) {
-          const newCallCard = callCards[Math.floor(Math.random() * callCards.length)];
-          await updateDoc(castGameStateRef, { currentCallCard: newCallCard });
+          await drawCallCardWithDiscard(db, castGameId, callCards);
         }
       }
 
