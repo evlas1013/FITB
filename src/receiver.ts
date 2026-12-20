@@ -40,6 +40,7 @@ import {
   renderPromptWithBlanks,
   resolveActiveGameId,
   setActiveGameId,
+  shuffleSubmittedCardsForRound,
 } from './utils/ui';
 
 const RING_CIRCUMFERENCE = 2 * Math.PI * 26;
@@ -156,46 +157,86 @@ function clearRevealTimer(): void {
   revealTimerIds = [];
 }
 
-function shuffleArray<T>(items: T[]): T[] {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j]!, copy[i]!];
-  }
-  if (copy.length >= 2 && copy.every((item, idx) => item === items[idx])) {
-    [copy[0], copy[1]] = [copy[1]!, copy[0]!];
-  }
-  return copy;
+function gatherCardsToCenter(gridEl: HTMLElement, cards: HTMLElement[]): void {
+  const gridRect = gridEl.getBoundingClientRect();
+  const centerX = gridRect.left + gridRect.width / 2;
+  const centerY = gridRect.top + gridRect.height / 2;
+
+  cards.forEach((el, idx) => {
+    const rect = el.getBoundingClientRect();
+    const cardCenterX = rect.left + rect.width / 2;
+    const cardCenterY = rect.top + rect.height / 2;
+    const dx = centerX - cardCenterX + (idx - (cards.length - 1) / 2) * 4;
+    const dy = centerY - cardCenterY + (idx % 2 === 0 ? -3 : 3);
+    const rot = (idx % 2 === 0 ? -1 : 1) * (4 + (idx % 3) * 2);
+
+    el.style.position = 'relative';
+    el.style.zIndex = String(10 + idx);
+    el.style.transition = 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 380ms ease';
+    el.style.transform = `translate3d(${dx}px, ${dy}px, 0) rotate(${rot}deg) scale(1.06)`;
+    el.style.boxShadow = '0 14px 28px rgba(0, 0, 0, 0.55)';
+  });
 }
 
-function animateCardGridSwap(gridEl: HTMLElement, nextOrder: HTMLElement[]): void {
-  const firstRects = new Map<HTMLElement, DOMRect>();
-  Array.from(gridEl.children).forEach((child) => {
-    const el = child as HTMLElement;
-    firstRects.set(el, el.getBoundingClientRect());
+function riffleCardsAtCenter(gridEl: HTMLElement, cards: HTMLElement[]): void {
+  const gridRect = gridEl.getBoundingClientRect();
+  const centerX = gridRect.left + gridRect.width / 2;
+  const centerY = gridRect.top + gridRect.height / 2;
+
+  cards.forEach((el, idx) => {
+    const current = el.getBoundingClientRect();
+    // Compute offset from current stacked visual spot by adjusting existing transform delta.
+    const splitDir = idx % 2 === 0 ? -1 : 1;
+    const currentCenterX = current.left + current.width / 2;
+    const currentCenterY = current.top + current.height / 2;
+    const targetX = centerX + splitDir * 52;
+    const targetY = centerY + (idx % 3 - 1) * 8;
+    const stepDx = targetX - currentCenterX;
+    const stepDy = targetY - currentCenterY;
+
+    // Read base layout rect without transform by temporarily measuring or parsing? Even simpler:
+    // Use Web Animations or accumulate from layout: instead, reset to layout and re-target cleanly!
+    const existing = el.style.transform;
+    const match = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px/.exec(existing);
+    const baseDx = match ? Number.parseFloat(match[1] ?? '0') : 0;
+    const baseDy = match ? Number.parseFloat(match[2] ?? '0') : 0;
+    const rot = splitDir * 10;
+
+    el.style.zIndex = String(10 + ((idx + Math.floor(cards.length / 2)) % cards.length));
+    el.style.transition = 'transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1)';
+    el.style.transform = `translate3d(${baseDx + stepDx}px, ${baseDy + stepDy}px, 0) rotate(${rot}deg) scale(1.08)`;
+  });
+}
+
+function dealCardsToFinalOrder(gridEl: HTMLElement, finalOrder: HTMLElement[]): void {
+  const beforeRects = new Map<HTMLElement, DOMRect>();
+  finalOrder.forEach((el) => {
+    beforeRects.set(el, el.getBoundingClientRect());
   });
 
-  nextOrder.forEach((el) => {
+  finalOrder.forEach((el) => {
+    el.style.transition = 'none';
+    el.style.transform = '';
     gridEl.appendChild(el);
   });
 
-  nextOrder.forEach((el, idx) => {
-    const first = firstRects.get(el);
-    if (!first) return;
-    const last = el.getBoundingClientRect();
-    const dx = first.left - last.left;
-    const dy = first.top - last.top;
-    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
-    const tilt = idx % 2 === 0 ? 4 : -4;
-    el.style.transition = 'none';
-    el.style.transform = `translate3d(${dx}px, ${dy}px, 0) rotate(${tilt}deg)`;
+  finalOrder.forEach((el, idx) => {
+    const before = beforeRects.get(el);
+    if (!before) return;
+    const after = el.getBoundingClientRect();
+    const dx = before.left - after.left;
+    const dy = before.top - after.top;
+    const rot = idx % 2 === 0 ? -5 : 5;
+    el.style.transform = `translate3d(${dx}px, ${dy}px, 0) rotate(${rot}deg) scale(1.06)`;
   });
 
   void gridEl.offsetWidth;
 
-  nextOrder.forEach((el) => {
-    el.style.transition = 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)';
-    el.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
+  finalOrder.forEach((el, idx) => {
+    el.style.transition = `transform 460ms cubic-bezier(0.22, 1, 0.36, 1) ${idx * 35}ms, box-shadow 460ms ease`;
+    el.style.transform = 'translate3d(0, 0, 0) rotate(0deg) scale(1)';
+    el.style.boxShadow = '';
+    el.style.zIndex = '';
   });
 }
 
@@ -776,7 +817,10 @@ function setupGameListener(gameId: string, persistSession = true): void {
 
           if (shouldAnimateShuffleThenReveal) {
             revealedRoundKey = currentRoundKey;
-            revealedShuffledOrder = shuffleArray(submittedAnswers);
+            revealedShuffledOrder = shuffleSubmittedCardsForRound(
+              submittedAnswers,
+              currentRoundKey
+            );
             clearRevealTimer();
           }
 
@@ -840,20 +884,26 @@ function setupGameListener(gameId: string, persistSession = true): void {
             const finalOrderEls = finalCards
               .map((card) => cardElMap.get(card))
               .filter((el): el is HTMLElement => Boolean(el));
-            const midOrderEls = shuffleArray(initialEls);
 
-            const swapPass1Timer = window.setTimeout(() => {
+            const gatherTimer = window.setTimeout(() => {
               window.requestAnimationFrame(() => {
-                animateCardGridSwap(cardGridEl, midOrderEls);
+                gatherCardsToCenter(cardGridEl, initialEls);
               });
-            }, 40);
+            }, 50);
 
-            const swapPass2Timer = window.setTimeout(() => {
+            const riffleTimer = window.setTimeout(() => {
               window.requestAnimationFrame(() => {
-                animateCardGridSwap(cardGridEl, finalOrderEls);
+                riffleCardsAtCenter(cardGridEl, initialEls);
               });
-            }, 440);
+            }, 470);
 
+            const dealTimer = window.setTimeout(() => {
+              window.requestAnimationFrame(() => {
+                dealCardsToFinalOrder(cardGridEl, finalOrderEls);
+              });
+            }, 840);
+
+            const revealDelayMs = 1360 + Math.min(finalCards.length, 10) * 35;
             const revealTimer = window.setTimeout(() => {
               clearRevealTimer();
               heading.textContent = `Submitted Cards (${submittedAnswers.length}) — Judge's Pick!`;
@@ -862,14 +912,15 @@ function setupGameListener(gameId: string, persistSession = true): void {
                 if (!cardEl) return;
                 cardEl.style.transition = '';
                 cardEl.style.transform = '';
+                cardEl.style.position = '';
                 cardEl.className = 'card-playing card-static card-flip-reveal';
                 cardEl.style.animationDelay = `${idx * 0.06}s`;
                 cardEl.textContent = '';
                 cardEl.appendChild(createCardInnerElement(card.value));
               });
-            }, 880);
+            }, revealDelayMs);
 
-            revealTimerIds = [swapPass1Timer, swapPass2Timer, revealTimer];
+            revealTimerIds = [gatherTimer, riffleTimer, dealTimer, revealTimer];
           } else {
             displayCards.forEach((card, idx) => {
               const cardEl = document.createElement('div');
