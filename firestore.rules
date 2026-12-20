@@ -139,7 +139,7 @@ service cloud.firestore {
 
     // Validate Game State document (/artifacts/{appId}/public/data/games/{gameId})
     function isValidGameState(data) {
-      return hasOnlyAllowedFields(data, ['players', 'currentJudgeId', 'judgeQueue', 'currentCallCard', 'cardsInPlay', 'winningCard', 'earlyJudgingUnlocked', 'discardedCalls', 'discardedResponses']) &&
+      return hasOnlyAllowedFields(data, ['players', 'currentJudgeId', 'judgeQueue', 'currentCallCard', 'cardsInPlay', 'winningCard', 'earlyJudgingUnlocked', 'callDeck', 'responseDeck', 'discardedCalls', 'discardedResponses']) &&
         hasRequiredFields(data, ['players', 'currentJudgeId', 'currentCallCard', 'cardsInPlay', 'winningCard']) &&
         data.players is map &&
         data.players.size() <= 50 &&
@@ -154,8 +154,10 @@ service cloud.firestore {
         )) &&
         (data.winningCard == null || isValidPlayedCard(data.winningCard)) &&
         (!('earlyJudgingUnlocked' in data) || data.earlyJudgingUnlocked is bool) &&
-        (!('discardedCalls' in data) || (isValidList(data.discardedCalls, 2000) && (data.discardedCalls.size() == 0 || (isValidBoundedString(data.discardedCalls[0], 1, 500) && isValidBoundedString(data.discardedCalls[data.discardedCalls.size() - 1], 1, 500))))) &&
-        (!('discardedResponses' in data) || (isValidList(data.discardedResponses, 2000) && (data.discardedResponses.size() == 0 || (isValidBoundedString(data.discardedResponses[0], 1, 500) && isValidBoundedString(data.discardedResponses[data.discardedResponses.size() - 1], 1, 500)))));
+        (!('callDeck' in data) || (isValidList(data.callDeck, 5000) && (data.callDeck.size() == 0 || (isValidBoundedString(data.callDeck[0], 1, 500) && isValidBoundedString(data.callDeck[data.callDeck.size() - 1], 1, 500))))) &&
+        (!('responseDeck' in data) || (isValidList(data.responseDeck, 5000) && (data.responseDeck.size() == 0 || (isValidBoundedString(data.responseDeck[0], 1, 500) && isValidBoundedString(data.responseDeck[data.responseDeck.size() - 1], 1, 500))))) &&
+        (!('discardedCalls' in data) || (isValidList(data.discardedCalls, 5000) && (data.discardedCalls.size() == 0 || (isValidBoundedString(data.discardedCalls[0], 1, 500) && isValidBoundedString(data.discardedCalls[data.discardedCalls.size() - 1], 1, 500))))) &&
+        (!('discardedResponses' in data) || (isValidList(data.discardedResponses, 5000) && (data.discardedResponses.size() == 0 || (isValidBoundedString(data.discardedResponses[0], 1, 500) && isValidBoundedString(data.discardedResponses[data.discardedResponses.size() - 1], 1, 500)))));
     }
 
     // Validate Game Deck Settings (/artifacts/{appId}/public/data/games/{gameId}/settings/decks)

@@ -1,5 +1,4 @@
 import './styles/theme.css';
-import { signInAnonymously } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -10,7 +9,7 @@ import {
 } from 'firebase/firestore';
 import { DEFAULT_CARDS, DEFAULT_DECK_ID } from './config/firebase-config';
 import type { Card, CardType, DeckDocument } from './types/game';
-import { decksCollectionPath, initFirebaseServices } from './utils/firebase-client';
+import { decksCollectionPath, ensureAuthenticatedUser, initFirebaseServices } from './utils/firebase-client';
 import {
   buildGamePageUrl,
   getCardFontSize,
@@ -330,7 +329,7 @@ async function createNewDeck(): Promise<void> {
 
 async function init(): Promise<void> {
   try {
-    await signInAnonymously(auth);
+    await ensureAuthenticatedUser(auth);
     await fetchDecks();
 
     addCardBtn.addEventListener('click', addCard);

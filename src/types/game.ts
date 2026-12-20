@@ -26,6 +26,8 @@ export interface GameState {
   cardsInPlay: SubmittedCard[];
   winningCard: SubmittedCard | null;
   earlyJudgingUnlocked?: boolean;
+  callDeck?: string[];
+  responseDeck?: string[];
   discardedCalls?: string[];
   discardedResponses?: string[];
 }

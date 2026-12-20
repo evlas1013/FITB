@@ -1,5 +1,4 @@
 import './styles/theme.css';
-import { signInAnonymously } from 'firebase/auth';
 import {
   collection,
   doc,
@@ -12,6 +11,7 @@ import { DEFAULT_DECK_ID } from './config/firebase-config';
 import type { DeckDocument, GameDeckSettings } from './types/game';
 import {
   decksCollectionPath,
+  ensureAuthenticatedUser,
   findActiveGameIdForUser,
   gameDeckSettingsPath,
   initFirebaseServices,
@@ -231,9 +231,9 @@ clearAllBtn.addEventListener('click', () => {
 
 async function init(): Promise<void> {
   try {
-    const userCredential = await signInAnonymously(auth);
+    const user = await ensureAuthenticatedUser(auth);
     if (!hasResolvedActiveGame) {
-      const userActiveGameId = await findActiveGameIdForUser(db, userCredential.user.uid);
+      const userActiveGameId = await findActiveGameIdForUser(db, user.uid);
       if (userActiveGameId) {
         activeGameId = userActiveGameId;
         hasResolvedActiveGame = true;
