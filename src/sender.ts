@@ -51,6 +51,7 @@ import {
   renderPromptWithBlanks,
   resolveActiveGameId,
   setActiveGameId,
+  shuffleSubmittedCardsForRound,
 } from './utils/ui';
 
 const initialUrlParams = new URLSearchParams(window.location.search);
@@ -474,6 +475,7 @@ function renderJudgeView(gameState: Partial<GameState>): void {
     receiverUnlocked && cardsInPlay.length > 0 && earlyJudgingRoundKey === roundKey;
 
   if (allSubmitted || earlyUnlocked) {
+    submittedAnswers = shuffleSubmittedCardsForRound(cardsInPlay, roundKey);
     submittedAnswers.forEach((card, index) => {
       const cardEl = document.createElement('div');
       cardEl.className = 'card-playing judge-mode';

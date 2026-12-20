@@ -1,3 +1,5 @@
+import type { SubmittedCard } from '../types/game';
+
 const ACTIVE_GAME_STORAGE_KEY = 'fitb.activeGameId';
 const NAME_CONFIRMED_SESSION_KEY = 'fitb.nameConfirmed';
 export const DEFAULT_GAME_ID = 'game1';
@@ -174,6 +176,47 @@ export function getWinnerKey(
   judgeId: string | null | undefined
 ): string {
   return `${submittedBy ?? ''}|${value ?? ''}|${judgeId ?? ''}`;
+}
+
+export function shuffleSubmittedCardsForRound(
+  cards: SubmittedCard[],
+  roundKey: string
+): SubmittedCard[] {
+  if (cards.length <= 1) {
+    return [...cards];
+  }
+
+  // Sort canonically first so every client starts from the exact same input order.
+  const canonical = [...cards].sort((a, b) => {
+    const byId = a.submittedBy.localeCompare(b.submittedBy);
+    return byId !== 0 ? byId : a.value.localeCompare(b.value);
+  });
+
+  const seedSource = `${roundKey}|${canonical.map((c) => c.submittedBy).join(',')}`;
+  let hash = 2166136261;
+  for (let i = 0; i < seedSource.length; i++) {
+    hash ^= seedSource.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+
+  let state = hash >>> 0;
+  const nextRand = (): number => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  for (let i = canonical.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand() * (i + 1));
+    [canonical[i], canonical[j]] = [canonical[j]!, canonical[i]!];
+  }
+
+  if (canonical.every((card, idx) => card === cards[idx])) {
+    [canonical[0], canonical[1]] = [canonical[1]!, canonical[0]!];
+  }
+
+  return canonical;
 }
 
 export function launchConfetti(count = 28): void {

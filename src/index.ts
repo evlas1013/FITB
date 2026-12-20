@@ -1,7 +1,8 @@
 import './styles/theme.css';
 import type { User } from 'firebase/auth';
 import { collection, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
-import type { UserProfile } from './types/game';
+import { DEFAULT_CARDS } from './config/firebase-config';
+import type { Card, UserProfile } from './types/game';
 import {
   ensureAuthenticatedUser,
   fetchNameComponents,
@@ -16,9 +17,12 @@ import {
   getSessionActiveGameId,
   markNameConfirmedInSession,
   normalizeGameId,
+  renderPromptWithAnswer,
   sanitizeGameId,
   setActiveGameId,
 } from './utils/ui';
+
+const showcaseTextEl = getRequiredElement<HTMLElement>('index-showcase-text');
 
 const playForm = getRequiredElement<HTMLFormElement>('join-form');
 const usernameInput = getRequiredElement<HTMLInputElement>('username-input');
@@ -241,6 +245,41 @@ rerollBtn.addEventListener('click', () => {
 wireRoomLink(editDecksLink, 'DeckEditor.html');
 wireRoomLink(deckSettingsLink, 'settings.html');
 
+function startShowcaseRotation(): void {
+  const callPool = DEFAULT_CARDS.filter((c): c is Card => c.type === 'call');
+  const responsePool = DEFAULT_CARDS.filter((c): c is Card => c.type === 'response');
+  if (callPool.length === 0 || responsePool.length === 0) return;
+
+  let lastCallVal = '';
+  let lastResponseVal = '';
+
+  const pickNextCombo = (): { callVal: string; responseVal: string } => {
+    const callCandidates = callPool.filter((c) => c.value !== lastCallVal);
+    const respCandidates = responsePool.filter((c) => c.value !== lastResponseVal);
+    const callList = callCandidates.length > 0 ? callCandidates : callPool;
+    const respList = respCandidates.length > 0 ? respCandidates : responsePool;
+    const callVal = callList[Math.floor(Math.random() * callList.length)]?.value ?? callPool[0]!.value;
+    const responseVal =
+      respList[Math.floor(Math.random() * respList.length)]?.value ?? responsePool[0]!.value;
+    lastCallVal = callVal;
+    lastResponseVal = responseVal;
+    return { callVal, responseVal };
+  };
+
+  const initial = pickNextCombo();
+  renderPromptWithAnswer(showcaseTextEl, initial.callVal, initial.responseVal);
+
+  window.setInterval(() => {
+    showcaseTextEl.style.opacity = '0';
+    window.setTimeout(() => {
+      const next = pickNextCombo();
+      renderPromptWithAnswer(showcaseTextEl, next.callVal, next.responseVal);
+      showcaseTextEl.style.opacity = '1';
+    }, 300);
+  }, 10000);
+}
+
+startShowcaseRotation();
 void assignInitialUserName();
 
 const urlGameId = sanitizeGameId(new URLSearchParams(window.location.search).get('gameId'));
