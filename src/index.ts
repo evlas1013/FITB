@@ -1,8 +1,9 @@
 import './styles/theme.css';
-import { signInAnonymously, type User } from 'firebase/auth';
+import type { User } from 'firebase/auth';
 import { collection, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
 import type { UserProfile } from './types/game';
 import {
+  ensureAuthenticatedUser,
   fetchNameComponents,
   gamesCollectionPath,
   generateRandomUserName,
@@ -36,11 +37,9 @@ async function ensureSignedIn(): Promise<User> {
     return auth.currentUser;
   }
   if (!authPromise) {
-    authPromise = signInAnonymously(auth)
-      .then((cred) => cred.user)
-      .finally(() => {
-        authPromise = null;
-      });
+    authPromise = ensureAuthenticatedUser(auth).finally(() => {
+      authPromise = null;
+    });
   }
   return authPromise;
 }

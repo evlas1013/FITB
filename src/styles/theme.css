@@ -590,8 +590,9 @@ google-cast-launcher {
 }
 
 .countdown-ring svg {
-  width: 64px;
-  height: 64px;
+  display: block;
+  width: 100%;
+  height: 100%;
   transform: rotate(-90deg);
 }
 
@@ -619,6 +620,7 @@ google-cast-launcher {
   font-family: var(--font-display);
   font-size: 1.75rem;
   font-weight: 700;
+  line-height: 1;
   color: #ffffff;
 }
 
@@ -1016,6 +1018,77 @@ google-cast-launcher {
 
 .tv-main .card-playing.winner-card-highlight {
   max-width: 145px;
+}
+
+.tv-reveal-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.tv-card-author {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tv-main .card-playing.tv-loser-card {
+  opacity: 0.78;
+  transform: scale(0.94);
+  transition: transform 0.35s ease, opacity 0.35s ease;
+}
+
+@keyframes tvWinnerPop {
+  0% {
+    transform: scale(0.96);
+  }
+  55% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1.12);
+  }
+}
+
+@keyframes cardShineSweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  45%,
+  100% {
+    transform: translateX(220%) skewX(-22deg);
+  }
+}
+
+.tv-main .card-playing.tv-winner-card-shiny {
+  position: relative;
+  z-index: 2;
+  transform: scale(1.12);
+  border-color: var(--gold);
+  background: linear-gradient(155deg, #fffef9 0%, #fef3c7 55%, #fde68a 100%);
+  box-shadow:
+    0 8px 0 var(--gold-dark),
+    0 18px 38px rgba(251, 191, 36, 0.48),
+    0 0 0 4px rgba(251, 191, 36, 0.28);
+  animation: tvWinnerPop 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tv-main .card-playing.tv-winner-card-shiny::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.72) 50%,
+    transparent 100%
+  );
+  pointer-events: none;
+  animation: cardShineSweep 2.4s ease-in-out infinite;
 }
 
 .tv-sidebar {

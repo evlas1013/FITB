@@ -1,5 +1,14 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, type Auth } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  signInAnonymously,
+  type Auth,
+  type User,
+} from 'firebase/auth';
 import {
   collection,
   doc,
@@ -34,12 +43,33 @@ export interface FirebaseServices {
 
 export function initFirebaseServices(): FirebaseServices {
   const app = initializeApp(firebaseConfig);
-  const auth = getAuth(app);
+  let auth: Auth;
+  try {
+    // Prefer localStorage persistence first so iOS/macOS Safari refreshes don't drop IndexedDB auth state.
+    auth = initializeAuth(app, {
+      persistence: [
+        browserLocalPersistence,
+        indexedDBLocalPersistence,
+        browserSessionPersistence,
+      ],
+    });
+  } catch {
+    auth = getAuth(app);
+  }
   // Auto-detect long polling prevents Firestore WebChannel hangs on iPad/iOS Safari & strict Wi-Fi.
   const db = initializeFirestore(app, {
     experimentalAutoDetectLongPolling: true,
   });
   return { app, auth, db };
+}
+
+export async function ensureAuthenticatedUser(auth: Auth): Promise<User> {
+  await auth.authStateReady();
+  if (auth.currentUser) {
+    return auth.currentUser;
+  }
+  const credential = await signInAnonymously(auth);
+  return credential.user;
 }
 
 export function gamesCollectionPath(): string {
@@ -194,6 +224,19 @@ export function drawRandomCard(responseCards: Card[], existingHand: Card[]): Car
   return { value: picked.value, type: picked.type === 'call' ? 'call' : 'response' };
 }
 
+function buildShuffledDeckValues(cards: Card[], excludeValues: Set<string> = new Set()): string[] {
+  const uniqueValues = Array.from(
+    new Set(cards.map((c) => c.value).filter((v): v is string => Boolean(v)))
+  );
+  const filtered = uniqueValues.filter((v) => !excludeValues.has(v));
+  const pool = filtered.length > 0 ? filtered : uniqueValues;
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j]!, pool[i]!];
+  }
+  return pool;
+}
+
 export async function drawCallCardWithDiscard(
   db: Firestore,
   gameId: string,
@@ -203,43 +246,35 @@ export async function drawCallCardWithDiscard(
   if (callCards.length === 0) {
     throw new Error('Cannot draw a call card from an empty call deck.');
   }
+  const validValues = new Set(callCards.map((c) => c.value).filter(Boolean));
   const gameRef = doc(db, gameDocPath(gameId));
+
   return runTransaction(db, async (tx) => {
     const snap = await tx.get(gameRef);
     const data = snap.exists() ? (snap.data() as Partial<GameState>) : undefined;
     const currentVal = data?.currentCallCard?.value;
-    const prevDiscarded = Array.isArray(data?.discardedCalls) ? data.discardedCalls : [];
-    const discardedSet = new Set(prevDiscarded);
-    if (currentVal) {
-      discardedSet.add(currentVal);
+
+    let deck = Array.isArray(data?.callDeck)
+      ? data.callDeck.filter((v) => validValues.has(v))
+      : [];
+
+    if (deck.length === 0) {
+      // Deck is empty (or not yet initialized): reload all cards and shuffle.
+      const exclude = currentVal && validValues.size > 1 ? new Set([currentVal]) : new Set<string>();
+      deck = buildShuffledDeckValues(callCards, exclude);
     }
 
-    let pool = callCards.filter((card) => card.value && !discardedSet.has(card.value));
-    let nextDiscarded = [...prevDiscarded];
-
-    if (pool.length === 0) {
-      // Draw deck exhausted: reshuffle discard pile (avoiding immediate repeat when possible).
-      nextDiscarded = currentVal && callCards.length > 1 ? [currentVal] : [];
-      pool =
-        currentVal && callCards.length > 1
-          ? callCards.filter((card) => card.value !== currentVal)
-          : [...callCards];
-    }
-
-    const pickedRaw = pool[Math.floor(Math.random() * pool.length)] ?? callCards[0];
-    if (!pickedRaw) {
+    const [pickedVal, ...remainingDeck] = deck;
+    if (!pickedVal) {
       throw new Error('Cannot draw a call card from an empty call deck.');
     }
-    const picked: Card = { value: pickedRaw.value, type: 'call' };
-    if (!nextDiscarded.includes(picked.value)) {
-      nextDiscarded.push(picked.value);
-    }
+    const picked: Card = { value: pickedVal, type: 'call' };
 
     if (snap.exists()) {
       tx.update(gameRef, {
         ...extraUpdates,
         currentCallCard: picked,
-        discardedCalls: nextDiscarded,
+        callDeck: remainingDeck,
       });
     }
     return picked;
@@ -258,50 +293,38 @@ export async function drawResponseCardsWithDiscard(
     throw new Error('Cannot draw a card from an empty response deck.');
   }
 
+  const validValues = new Set(responseCards.map((c) => c.value).filter(Boolean));
   const gameRef = doc(db, gameDocPath(gameId));
+
   return runTransaction(db, async (tx) => {
     const snap = await tx.get(gameRef);
     const data = snap.exists() ? (snap.data() as Partial<GameState>) : undefined;
-    let nextDiscarded = Array.isArray(data?.discardedResponses)
-      ? [...data.discardedResponses]
+    let deck = Array.isArray(data?.responseDeck)
+      ? data.responseDeck.filter((v) => validValues.has(v))
       : [];
 
     const drawn: Card[] = [];
     const handValues = new Set(existingHand.map((c) => c.value));
 
     for (let i = 0; i < count; i++) {
-      const drawnValues = new Set([...handValues, ...drawn.map((c) => c.value)]);
-      const discardedSet = new Set(nextDiscarded);
+      const unavailable = new Set([...handValues, ...drawn.map((c) => c.value)]);
+      let pickIdx = deck.findIndex((v) => !unavailable.has(v));
 
-      let pool = responseCards.filter(
-        (card) => card.value && !discardedSet.has(card.value) && !drawnValues.has(card.value)
-      );
-
-      if (pool.length === 0) {
-        // Draw deck exhausted: reshuffle discard pile (keeping cards drawn in this batch).
-        nextDiscarded = drawn.map((c) => c.value);
-        pool = responseCards.filter((card) => card.value && !drawnValues.has(card.value));
-        if (pool.length === 0) {
-          pool = [...responseCards];
-        }
+      if (pickIdx === -1) {
+        // Draw deck exhausted (or remaining cards are all in hand): reload & shuffle.
+        deck = buildShuffledDeckValues(responseCards, unavailable);
+        pickIdx = 0;
       }
 
-      const pickedRaw = pool[Math.floor(Math.random() * pool.length)];
-      if (!pickedRaw) {
+      const [pickedVal] = deck.splice(pickIdx, 1);
+      if (!pickedVal) {
         throw new Error('Cannot draw a card from an empty response deck.');
       }
-      const picked: Card = {
-        value: pickedRaw.value,
-        type: pickedRaw.type === 'call' ? 'call' : 'response',
-      };
-      drawn.push(picked);
-      if (!nextDiscarded.includes(picked.value)) {
-        nextDiscarded.push(picked.value);
-      }
+      drawn.push({ value: pickedVal, type: 'response' });
     }
 
     if (snap.exists()) {
-      tx.update(gameRef, { discardedResponses: nextDiscarded });
+      tx.update(gameRef, { responseDeck: deck });
     }
     return drawn;
   });

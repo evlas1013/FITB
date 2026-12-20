@@ -167,19 +167,19 @@
       <div id="submitted-cards-container" class="w-full flex-1 min-h-0 overflow-y-auto flex flex-col justify-center items-center"></div>
 
       <!-- Winner Celebration + Countdown Ring -->
-      <div id="winner-display" class="hidden flex-col items-center justify-center flex-1 min-h-0">
-        <span class="pill pill-gold font-display text-xs mb-1.5 px-3 py-0.5">🏆 Round Winner!</span>
-        <div id="winner-card" class="card-playing card-static winner-card-highlight my-1 mx-auto"></div>
-        <p id="winner-name" class="text-lg font-display font-bold mt-1.5 text-white"></p>
-        <div id="countdown-wrapper" class="countdown-container !mt-2">
-          <div class="countdown-ring !w-12 !h-12">
+      <div id="winner-display" class="hidden flex-wrap items-center justify-center gap-3 shrink-0 mt-1">
+        <span class="pill pill-gold font-display text-xs px-3 py-1">
+          🏆 <span id="winner-name">Round Winner!</span>
+        </span>
+        <div id="countdown-wrapper" class="countdown-container !mt-0">
+          <div class="countdown-ring !w-10 !h-10">
             <svg viewBox="0 0 64 64">
               <circle class="countdown-ring-bg" cx="32" cy="32" r="26"></circle>
               <circle id="countdown-progress" class="countdown-ring-progress" cx="32" cy="32" r="26"></circle>
             </svg>
-            <span id="countdown-number" class="countdown-number !text-lg">5</span>
+            <span id="countdown-number" class="countdown-number !text-base">5</span>
           </div>
-          <span id="countdown-label" class="text-base font-display font-bold text-amber-200">
+          <span id="countdown-label" class="text-sm font-display font-bold text-amber-200">
             Next round starting soon...
           </span>
         </div>

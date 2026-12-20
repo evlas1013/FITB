@@ -1,6 +1,5 @@
 import './styles/theme.css';
 import QRCode from 'qrcode';
-import { signInAnonymously } from 'firebase/auth';
 import {
   deleteDoc,
   deleteField,
@@ -24,6 +23,7 @@ import {
   computeNextJudgeState,
   drawCallCardWithDiscard,
   drawResponseCardsWithDiscard,
+  ensureAuthenticatedUser,
   gameDeckSettingsPath,
   gameDocPath,
   initFirebaseServices,
@@ -69,7 +69,6 @@ const callCardTextEl = getRequiredElement<HTMLElement>('call-card-text');
 const submittedCardsContainer = getRequiredElement<HTMLElement>('submitted-cards-container');
 const playerListEl = getRequiredElement<HTMLElement>('player-list');
 const winnerDisplayEl = getRequiredElement<HTMLElement>('winner-display');
-const winnerCardEl = getRequiredElement<HTMLElement>('winner-card');
 const winnerNameEl = getRequiredElement<HTMLElement>('winner-name');
 const countdownNumberEl = getRequiredElement<HTMLElement>('countdown-number');
 const countdownProgressEl = getRequiredElement<SVGCircleElement>('countdown-progress');
@@ -561,6 +560,11 @@ async function refreshAllHandsAndCall(): Promise<void> {
       return;
     }
 
+    await updateDoc(gameRef, {
+      callDeck: [],
+      responseDeck: [],
+    });
+
     for (const playerId of playerIds) {
       const freshHand = await drawResponseCardsWithDiscard(
         db,
@@ -653,9 +657,13 @@ function setupGameListener(gameId: string, persistSession = true): void {
         activeRoundKey = null;
         roundStartedAtMs = null;
         hasUnlockedEarlyJudgingForRound = false;
-        revealedRoundKey = null;
-        revealedShuffledOrder = null;
-        submittedCardsContainer.classList.add('hidden');
+        const currentRoundKey = `${currentJudgeId ?? ''}|${currentCallCard?.value ?? ''}`;
+        const displayCards =
+          revealedRoundKey === currentRoundKey && revealedShuffledOrder
+            ? revealedShuffledOrder
+            : submittedAnswers;
+
+        submittedCardsContainer.classList.remove('hidden');
         winnerDisplayEl.classList.remove('hidden');
         winnerDisplayEl.classList.add('flex');
 
@@ -665,11 +673,54 @@ function setupGameListener(gameId: string, persistSession = true): void {
           callCardTextEl.textContent = winningCard.value;
         }
 
-        winnerCardEl.textContent = '';
-        winnerCardEl.appendChild(createCardInnerElement(winningCard.value));
-
         const winnerUserName = players[winningCard.submittedBy]?.userName || 'Unknown Player';
         winnerNameEl.textContent = `Played by ${winnerUserName}`;
+
+        submittedCardsContainer.textContent = '';
+        const heading = document.createElement('h2');
+        heading.className = 'text-sm font-bold font-display text-amber-300 mb-3 shrink-0';
+        heading.textContent = `Round Results — ${winnerUserName} Wins!`;
+        submittedCardsContainer.appendChild(heading);
+
+        const cardsToRender = displayCards.length > 0 ? displayCards : [winningCard];
+        const count = cardsToRender.length;
+        const densityClass =
+          count <= 4
+            ? 'tv-density-1'
+            : count <= 8
+              ? 'tv-density-2'
+              : count <= 14
+                ? 'tv-density-3'
+                : 'tv-density-4';
+
+        const cardGridEl = document.createElement('div');
+        cardGridEl.className = `tv-card-grid ${densityClass} py-3`;
+
+        cardsToRender.forEach((card) => {
+          const isWinner =
+            card.submittedBy === winningCard.submittedBy && card.value === winningCard.value;
+          const authorName = players[card.submittedBy]?.userName || 'Unknown Player';
+
+          const slotEl = document.createElement('div');
+          slotEl.className = 'tv-reveal-slot';
+
+          const cardEl = document.createElement('div');
+          cardEl.className = isWinner
+            ? 'card-playing card-static tv-winner-card-shiny'
+            : 'card-playing card-static tv-loser-card';
+          cardEl.appendChild(createCardInnerElement(card.value));
+
+          const authorBadge = document.createElement('span');
+          authorBadge.className = isWinner
+            ? 'pill pill-gold font-display text-xs px-2.5 py-0.5 tv-card-author'
+            : 'pill text-xs px-2 py-0.5 text-slate-200 tv-card-author';
+          authorBadge.textContent = isWinner ? `🏆 ${authorName}` : authorName;
+
+          slotEl.appendChild(cardEl);
+          slotEl.appendChild(authorBadge);
+          cardGridEl.appendChild(slotEl);
+        });
+        submittedCardsContainer.appendChild(cardGridEl);
 
         startWinnerCountdown(getWinnerKey(winningCard.submittedBy, winningCard.value, currentJudgeId));
         setCastApplicationState(`FITB.FUN - Winner: ${winnerUserName}`);
@@ -1005,7 +1056,7 @@ async function bootstrapReceiver(): Promise<void> {
   wireDeckRefreshControls();
   initializeCastReceiver();
   try {
-    await signInAnonymously(auth);
+    await ensureAuthenticatedUser(auth);
   } catch (authErr) {
     console.warn('Receiver anonymous sign-in failed:', authErr);
   }

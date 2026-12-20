@@ -1,5 +1,5 @@
 import './styles/theme.css';
-import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
+import { onAuthStateChanged } from 'firebase/auth';
 import {
   arrayUnion,
   deleteDoc,
@@ -31,6 +31,7 @@ import {
   computeNextJudgeState,
   drawCallCardWithDiscard,
   drawResponseCardsWithDiscard,
+  ensureAuthenticatedUser,
   gameDocPath,
   generateRandomUserName,
   initFirebaseServices,
@@ -1160,7 +1161,7 @@ function initializeGame(): void {
     if (!user) {
       handTitleEl.textContent = 'Signing in...';
       try {
-        await signInAnonymously(auth);
+        await ensureAuthenticatedUser(auth);
       } catch (authErr) {
         const detail = authErr instanceof Error ? authErr.message : String(authErr);
         console.error('Authentication error:', authErr);
