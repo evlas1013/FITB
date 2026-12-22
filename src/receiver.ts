@@ -81,6 +81,7 @@ const roomCodeForm = getRequiredElement<HTMLFormElement>('room-code-form');
 const roomCodeInput = getRequiredElement<HTMLInputElement>('room-code-input');
 const roomCodeCancelBtn = getRequiredElement<HTMLButtonElement>('room-code-cancel');
 const resetGameControlsEl = getRequiredElement<HTMLElement>('reset-game-controls');
+const deckSettingsLinkEl = getRequiredElement<HTMLAnchorElement>('deck-settings-link');
 const resetGameBtn = getRequiredElement<HTMLButtonElement>('reset-game-btn');
 const resetGameConfirmEl = getRequiredElement<HTMLElement>('reset-game-confirm');
 const resetGameConfirmBtn = getRequiredElement<HTMLButtonElement>('reset-game-confirm-btn');
@@ -328,6 +329,7 @@ function initializeCastReceiver(): void {
       isCastRuntime = true;
       roomCodeHintEl.classList.add('hidden');
       resetGameControlsEl.classList.add('hidden');
+      deckSettingsLinkEl.classList.add('hidden');
       deckRefreshBannerEl.classList.add('hidden');
       setCastApplicationState(`FITB.FUN - Room ${activeGameId}`);
       // Announce current room so connected senders immediately re-sync if mismatched.
@@ -641,6 +643,7 @@ function setupGameListener(gameId: string, persistSession = true): void {
     setActiveGameId(activeGameId);
   }
   roomCodeDisplayEl.textContent = activeGameId;
+  deckSettingsLinkEl.href = `settings.html?gameId=${encodeURIComponent(activeGameId)}&returnTo=receiver`;
   void updateJoinQrCode(activeGameId);
   setCastApplicationState(`FITB.FUN - Room ${activeGameId}`);
   setupDeckSettingsListener(activeGameId);
