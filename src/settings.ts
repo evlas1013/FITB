@@ -32,6 +32,8 @@ interface PackControlRefs {
 
 const { auth, db } = initFirebaseServices();
 const initialResolution = resolveActiveGameId();
+const returnToParam = new URLSearchParams(window.location.search).get('returnTo');
+const shouldReturnToReceiver = returnToParam === 'receiver';
 let activeGameId = initialResolution.gameId;
 let hasResolvedActiveGame = initialResolution.source !== 'default';
 
@@ -44,16 +46,23 @@ const selectionSummaryEl = getRequiredElement<HTMLElement>('selection-summary');
 const packGridEl = getRequiredElement<HTMLElement>('pack-grid');
 const selectAllBtn = getRequiredElement<HTMLButtonElement>('select-all-btn');
 const clearAllBtn = getRequiredElement<HTMLButtonElement>('clear-all-btn');
-const saveSettingsBtn = getRequiredElement<HTMLButtonElement>('save-settings-btn');
 const modalEl = getRequiredElement<HTMLElement>('modal');
 const modalMessageEl = getRequiredElement<HTMLElement>('modal-message');
 const modalCloseBtn = getRequiredElement<HTMLButtonElement>('modal-close-btn');
 
 const packControls: PackControlRefs[] = [];
+let isSavingAndReturning = false;
+let hasLoadedDecks = false;
 
 function syncRoomUi(gameId: string, preserveAcrossNav: boolean): void {
   roomLabelEl.textContent = `Room: ${gameId}`;
-  navPlayLink.href = buildGamePageUrl('sender.html', gameId);
+  if (shouldReturnToReceiver) {
+    navPlayLink.href = buildGamePageUrl('receiver.html', gameId);
+    navPlayLink.textContent = 'Back to Display';
+  } else {
+    navPlayLink.href = buildGamePageUrl('sender.html', gameId);
+    navPlayLink.textContent = 'Play Game';
+  }
   navEditorLink.href = preserveAcrossNav ? buildGamePageUrl('DeckEditor.html', gameId) : 'DeckEditor.html';
   navHomeLink.href = preserveAcrossNav ? buildGamePageUrl('index.html', gameId) : 'index.html';
   brandHomeLink.href = preserveAcrossNav ? buildGamePageUrl('index.html', gameId) : 'index.html';
@@ -180,13 +189,14 @@ async function fetchAndRenderDecks(): Promise<void> {
     ]);
 
     renderPackCards(decksSnapshot.docs, selectedPackIds);
+    hasLoadedDecks = true;
   } catch (error) {
     console.error('Error fetching decks:', error);
     showModal('An error occurred while fetching decks.');
   }
 }
 
-async function saveDeckSettings(): Promise<void> {
+async function saveDeckSettings(): Promise<boolean> {
   try {
     const selectedPacks = packControls
       .filter((p) => p.masterCheckbox.checked)
@@ -194,7 +204,7 @@ async function saveDeckSettings(): Promise<void> {
 
     if (selectedPacks.length === 0) {
       showModal('Please select at least one pack.');
-      return;
+      return false;
     }
 
     await setDoc(doc(db, gameDeckSettingsPath(activeGameId)), {
@@ -205,13 +215,36 @@ async function saveDeckSettings(): Promise<void> {
     setActiveGameId(activeGameId);
     hasResolvedActiveGame = true;
     syncRoomUi(activeGameId, true);
-
-    showModal('Deck settings saved successfully!');
+    return true;
   } catch (error) {
     console.error('Error saving settings:', error);
     showModal('An error occurred while saving settings.');
+    return false;
   }
 }
+
+navPlayLink.addEventListener('click', (event) => {
+  if (!hasLoadedDecks) return;
+  event.preventDefault();
+  if (isSavingAndReturning) return;
+
+  const targetUrl = navPlayLink.href;
+  const originalLabel = navPlayLink.textContent ?? (shouldReturnToReceiver ? 'Back to Display' : 'Play Game');
+  isSavingAndReturning = true;
+  navPlayLink.textContent = 'Saving...';
+
+  void saveDeckSettings()
+    .then((saved) => {
+      if (saved) {
+        window.location.href = targetUrl;
+      } else {
+        navPlayLink.textContent = originalLabel;
+      }
+    })
+    .finally(() => {
+      isSavingAndReturning = false;
+    });
+});
 
 selectAllBtn.addEventListener('click', () => {
   packControls.forEach((refs) => {
@@ -242,7 +275,6 @@ async function init(): Promise<void> {
       syncRoomUi(activeGameId, hasResolvedActiveGame);
     }
     await fetchAndRenderDecks();
-    saveSettingsBtn.addEventListener('click', () => void saveDeckSettings());
   } catch (error) {
     console.error('Error initializing Deck Settings:', error);
     showModal('Could not connect to Firebase.');
