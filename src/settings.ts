@@ -15,6 +15,7 @@ import {
   findActiveGameIdForUser,
   gameDeckSettingsPath,
   initFirebaseServices,
+  mergeAndReshuffleDrawDecks,
 } from './utils/firebase-client';
 import {
   buildGamePageUrl,
@@ -51,6 +52,7 @@ const modalMessageEl = getRequiredElement<HTMLElement>('modal-message');
 const modalCloseBtn = getRequiredElement<HTMLButtonElement>('modal-close-btn');
 
 const packControls: PackControlRefs[] = [];
+let savedPackIds = new Set<string>();
 let isSavingAndReturning = false;
 let hasLoadedDecks = false;
 
@@ -187,6 +189,7 @@ async function fetchAndRenderDecks(): Promise<void> {
       ...(Array.isArray(settingsData.callDecks) ? settingsData.callDecks : []),
       ...(Array.isArray(settingsData.responseDecks) ? settingsData.responseDecks : []),
     ]);
+    savedPackIds = new Set(selectedPackIds);
 
     renderPackCards(decksSnapshot.docs, selectedPackIds);
     hasLoadedDecks = true;
@@ -207,11 +210,20 @@ async function saveDeckSettings(): Promise<boolean> {
       return false;
     }
 
+    const addedDeckIds = selectedPacks.filter((id) => !savedPackIds.has(id));
+
     await setDoc(doc(db, gameDeckSettingsPath(activeGameId)), {
       responseDecks: selectedPacks,
       callDecks: selectedPacks,
     } satisfies GameDeckSettings);
 
+    // If new deck(s) were added mid-game, merge their cards into CallDraw/ResponseDraw and reshuffle.
+    // Removed decks are intentionally left alone until the draw arrays empty and refresh.
+    if (addedDeckIds.length > 0) {
+      await mergeAndReshuffleDrawDecks(db, activeGameId, addedDeckIds);
+    }
+
+    savedPackIds = new Set(selectedPacks);
     setActiveGameId(activeGameId);
     hasResolvedActiveGame = true;
     syncRoomUi(activeGameId, true);

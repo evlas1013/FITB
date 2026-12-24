@@ -16,6 +16,8 @@ rules_version = '2';
 //      - cardsInPlay: list (required, <= 50 items) - list of submitted response cards { value: string (1..500), type?: 'call' | 'response', submittedBy: string (1..128) }
 //      - winningCard: map | null (required) - winning card map selected by the judge
 //      - earlyJudgingUnlocked: bool (optional) - set to true by receiver when 45s round timer expires
+//      - CallDraw: list of strings (optional, <= 5000 items, each 1..500 chars) - remaining call card draw pile
+//      - ResponseDraw: list of strings (optional, <= 5000 items, each 1..500 chars) - remaining response card draw pile
 //      - discardedCalls: list of strings (optional, <= 2000 items, each 1..500 chars) - call card values already played in this game
 //      - discardedResponses: list of strings (optional, <= 2000 items, each 1..500 chars) - response card values already played in this game
 //
@@ -139,7 +141,7 @@ service cloud.firestore {
 
     // Validate Game State document (/artifacts/{appId}/public/data/games/{gameId})
     function isValidGameState(data) {
-      return hasOnlyAllowedFields(data, ['players', 'currentJudgeId', 'judgeQueue', 'currentCallCard', 'cardsInPlay', 'winningCard', 'earlyJudgingUnlocked', 'callDeck', 'responseDeck', 'discardedCalls', 'discardedResponses']) &&
+      return hasOnlyAllowedFields(data, ['players', 'currentJudgeId', 'judgeQueue', 'currentCallCard', 'cardsInPlay', 'winningCard', 'earlyJudgingUnlocked', 'callDeck', 'responseDeck', 'CallDraw', 'ResponseDraw', 'discardedCalls', 'discardedResponses']) &&
         hasRequiredFields(data, ['players', 'currentJudgeId', 'currentCallCard', 'cardsInPlay', 'winningCard']) &&
         data.players is map &&
         data.players.size() <= 50 &&
@@ -156,6 +158,8 @@ service cloud.firestore {
         (!('earlyJudgingUnlocked' in data) || data.earlyJudgingUnlocked is bool) &&
         (!('callDeck' in data) || (isValidList(data.callDeck, 5000) && (data.callDeck.size() == 0 || (isValidBoundedString(data.callDeck[0], 1, 500) && isValidBoundedString(data.callDeck[data.callDeck.size() - 1], 1, 500))))) &&
         (!('responseDeck' in data) || (isValidList(data.responseDeck, 5000) && (data.responseDeck.size() == 0 || (isValidBoundedString(data.responseDeck[0], 1, 500) && isValidBoundedString(data.responseDeck[data.responseDeck.size() - 1], 1, 500))))) &&
+        (!('CallDraw' in data) || (isValidList(data.CallDraw, 5000) && (data.CallDraw.size() == 0 || (isValidBoundedString(data.CallDraw[0], 1, 500) && isValidBoundedString(data.CallDraw[data.CallDraw.size() - 1], 1, 500))))) &&
+        (!('ResponseDraw' in data) || (isValidList(data.ResponseDraw, 5000) && (data.ResponseDraw.size() == 0 || (isValidBoundedString(data.ResponseDraw[0], 1, 500) && isValidBoundedString(data.ResponseDraw[data.ResponseDraw.size() - 1], 1, 500))))) &&
         (!('discardedCalls' in data) || (isValidList(data.discardedCalls, 5000) && (data.discardedCalls.size() == 0 || (isValidBoundedString(data.discardedCalls[0], 1, 500) && isValidBoundedString(data.discardedCalls[data.discardedCalls.size() - 1], 1, 500))))) &&
         (!('discardedResponses' in data) || (isValidList(data.discardedResponses, 5000) && (data.discardedResponses.size() == 0 || (isValidBoundedString(data.discardedResponses[0], 1, 500) && isValidBoundedString(data.discardedResponses[data.discardedResponses.size() - 1], 1, 500)))));
     }

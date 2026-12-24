@@ -28,6 +28,7 @@ import type {
   UserProfile,
 } from './types/game';
 import {
+  buildShuffledDeckValues,
   computeNextJudgeState,
   drawCallCardWithDiscard,
   drawResponseCardsWithDiscard,
@@ -1215,6 +1216,9 @@ function initializeGame(): void {
       handTitleEl.textContent = `Joining ${castGameId}...`;
 
       if (!gameStateSnap.exists()) {
+        const { callCards, responseCards } = await loadActiveDeckCards(db, castGameId);
+        const initialCallDraw = buildShuffledDeckValues(callCards);
+        const initialResponseDraw = buildShuffledDeckValues(responseCards);
         await setDoc(castGameStateRef, {
           players: {},
           currentJudgeId: null,
@@ -1222,6 +1226,8 @@ function initializeGame(): void {
           currentCallCard: null,
           cardsInPlay: [],
           winningCard: null,
+          CallDraw: initialCallDraw,
+          ResponseDraw: initialResponseDraw,
         } satisfies GameState);
         gameStateSnap = await getDoc(castGameStateRef);
       }
