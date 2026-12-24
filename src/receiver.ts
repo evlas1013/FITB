@@ -604,8 +604,8 @@ async function refreshAllHandsAndCall(): Promise<void> {
     }
 
     await updateDoc(gameRef, {
-      callDeck: [],
-      responseDeck: [],
+      CallDraw: [],
+      ResponseDraw: [],
     });
 
     for (const playerId of playerIds) {

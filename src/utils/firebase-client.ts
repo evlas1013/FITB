@@ -224,17 +224,106 @@ export function drawRandomCard(responseCards: Card[], existingHand: Card[]): Car
   return { value: picked.value, type: picked.type === 'call' ? 'call' : 'response' };
 }
 
-function buildShuffledDeckValues(cards: Card[], excludeValues: Set<string> = new Set()): string[] {
+function shuffleArray<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j]!, arr[i]!];
+  }
+  return arr;
+}
+
+export function buildShuffledDeckValues(
+  cards: Card[],
+  excludeValues: Set<string> = new Set()
+): string[] {
   const uniqueValues = Array.from(
     new Set(cards.map((c) => c.value).filter((v): v is string => Boolean(v)))
   );
   const filtered = uniqueValues.filter((v) => !excludeValues.has(v));
   const pool = filtered.length > 0 ? filtered : uniqueValues;
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j]!, pool[i]!];
+  return shuffleArray(pool);
+}
+
+export async function loadDeckCardsByIds(
+  db: Firestore,
+  deckIds: string[]
+): Promise<{ callCards: Card[]; responseCards: Card[] }> {
+  const uniqueDeckIds = Array.from(new Set(deckIds.filter(Boolean)));
+  if (uniqueDeckIds.length === 0) {
+    return { callCards: [], responseCards: [] };
   }
-  return pool;
+
+  const deckSnaps = await Promise.all(
+    uniqueDeckIds.map((id) => getDoc(doc(db, `${decksCollectionPath()}/${id}`)))
+  );
+
+  const allCards = deckSnaps.flatMap((snap) => {
+    const data = snap.exists() ? (snap.data() as Partial<DeckDocument>) : undefined;
+    return Array.isArray(data?.cards) ? data.cards : [];
+  });
+
+  return {
+    callCards: allCards.filter((c) => c.type === 'call'),
+    responseCards: allCards.filter((c) => c.type === 'response'),
+  };
+}
+
+export async function mergeAndReshuffleDrawDecks(
+  db: Firestore,
+  gameId: string,
+  addedDeckIds: string[]
+): Promise<void> {
+  if (addedDeckIds.length === 0) return;
+
+  const { callCards, responseCards } = await loadDeckCardsByIds(db, addedDeckIds);
+  if (callCards.length === 0 && responseCards.length === 0) return;
+
+  const gameRef = doc(db, gameDocPath(gameId));
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(gameRef);
+    if (!snap.exists()) return;
+
+    const data = snap.data() as Partial<GameState>;
+    const existingCallDraw = Array.isArray(data.CallDraw)
+      ? data.CallDraw
+      : Array.isArray(data.callDeck)
+        ? data.callDeck
+        : [];
+    const existingResponseDraw = Array.isArray(data.ResponseDraw)
+      ? data.ResponseDraw
+      : Array.isArray(data.responseDeck)
+        ? data.responseDeck
+        : [];
+
+    const currentCallValue = data.currentCallCard?.value;
+    const callSet = new Set(existingCallDraw);
+    if (currentCallValue) {
+      callSet.add(currentCallValue);
+    }
+    const newCallValues = callCards
+      .map((c) => c.value)
+      .filter((v): v is string => Boolean(v) && !callSet.has(v));
+
+    const responseSet = new Set(existingResponseDraw);
+    const newResponseValues = responseCards
+      .map((c) => c.value)
+      .filter((v): v is string => Boolean(v) && !responseSet.has(v));
+
+    const nextCallDraw =
+      newCallValues.length > 0
+        ? shuffleArray([...existingCallDraw, ...new Set(newCallValues)])
+        : existingCallDraw;
+    const nextResponseDraw =
+      newResponseValues.length > 0
+        ? shuffleArray([...existingResponseDraw, ...new Set(newResponseValues)])
+        : existingResponseDraw;
+
+    tx.update(gameRef, {
+      CallDraw: nextCallDraw,
+      ResponseDraw: nextResponseDraw,
+    });
+  });
 }
 
 export async function drawCallCardWithDiscard(
@@ -246,7 +335,6 @@ export async function drawCallCardWithDiscard(
   if (callCards.length === 0) {
     throw new Error('Cannot draw a call card from an empty call deck.');
   }
-  const validValues = new Set(callCards.map((c) => c.value).filter(Boolean));
   const gameRef = doc(db, gameDocPath(gameId));
 
   return runTransaction(db, async (tx) => {
@@ -254,12 +342,16 @@ export async function drawCallCardWithDiscard(
     const data = snap.exists() ? (snap.data() as Partial<GameState>) : undefined;
     const currentVal = data?.currentCallCard?.value;
 
-    let deck = Array.isArray(data?.callDeck)
-      ? data.callDeck.filter((v) => validValues.has(v))
-      : [];
+    // Keep remaining cards even if a deck was removed; only exclude removed decks on refresh.
+    let deck = Array.isArray(data?.CallDraw)
+      ? [...data.CallDraw]
+      : Array.isArray(data?.callDeck)
+        ? [...data.callDeck]
+        : [];
 
     if (deck.length === 0) {
-      // Deck is empty (or not yet initialized): reload all cards and shuffle.
+      // Deck is empty (or not yet initialized): reload all cards from active decks and shuffle.
+      const validValues = new Set(callCards.map((c) => c.value).filter(Boolean));
       const exclude = currentVal && validValues.size > 1 ? new Set([currentVal]) : new Set<string>();
       deck = buildShuffledDeckValues(callCards, exclude);
     }
@@ -274,7 +366,7 @@ export async function drawCallCardWithDiscard(
       tx.update(gameRef, {
         ...extraUpdates,
         currentCallCard: picked,
-        callDeck: remainingDeck,
+        CallDraw: remainingDeck,
       });
     }
     return picked;
@@ -293,15 +385,17 @@ export async function drawResponseCardsWithDiscard(
     throw new Error('Cannot draw a card from an empty response deck.');
   }
 
-  const validValues = new Set(responseCards.map((c) => c.value).filter(Boolean));
   const gameRef = doc(db, gameDocPath(gameId));
 
   return runTransaction(db, async (tx) => {
     const snap = await tx.get(gameRef);
     const data = snap.exists() ? (snap.data() as Partial<GameState>) : undefined;
-    let deck = Array.isArray(data?.responseDeck)
-      ? data.responseDeck.filter((v) => validValues.has(v))
-      : [];
+    // Keep remaining cards even if a deck was removed; only exclude removed decks on refresh.
+    let deck = Array.isArray(data?.ResponseDraw)
+      ? [...data.ResponseDraw]
+      : Array.isArray(data?.responseDeck)
+        ? [...data.responseDeck]
+        : [];
 
     const drawn: Card[] = [];
     const handValues = new Set(existingHand.map((c) => c.value));
@@ -311,7 +405,7 @@ export async function drawResponseCardsWithDiscard(
       let pickIdx = deck.findIndex((v) => !unavailable.has(v));
 
       if (pickIdx === -1) {
-        // Draw deck exhausted (or remaining cards are all in hand): reload & shuffle.
+        // Draw array exhausted (or remaining cards are all in hand): reload from active decks & shuffle.
         deck = buildShuffledDeckValues(responseCards, unavailable);
         pickIdx = 0;
       }
@@ -324,7 +418,7 @@ export async function drawResponseCardsWithDiscard(
     }
 
     if (snap.exists()) {
-      tx.update(gameRef, { responseDeck: deck });
+      tx.update(gameRef, { ResponseDraw: deck });
     }
     return drawn;
   });
