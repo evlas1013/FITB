@@ -237,12 +237,43 @@ export function buildShuffledDeckValues(
   cards: Card[],
   excludeValues: Set<string> = new Set()
 ): string[] {
-  const uniqueValues = Array.from(
-    new Set(cards.map((c) => c.value).filter((v): v is string => Boolean(v)))
-  );
-  const filtered = uniqueValues.filter((v) => !excludeValues.has(v));
-  const pool = filtered.length > 0 ? filtered : uniqueValues;
+  const allValues = cards.map((c) => c.value).filter((v): v is string => Boolean(v));
+  const filtered = allValues.filter((v) => !excludeValues.has(v));
+  const pool = filtered.length > 0 ? filtered : allValues;
   return shuffleArray(pool);
+}
+
+/**
+ * Pops `count` response cards sequentially from the front of `drawPile` (FIFO).
+ * Only reloads & reshuffles from `responseCards` when `drawPile` is exhausted.
+ * Mutates and returns the remaining draw pile alongside the drawn cards.
+ */
+export function popResponseCardsFromPile(
+  existingPile: string[],
+  responseCards: Card[],
+  count: number,
+  excludeWhenReshuffling: Set<string> = new Set()
+): { drawn: Card[]; remainingPile: string[] } {
+  const pile = [...existingPile];
+  const drawn: Card[] = [];
+
+  for (let i = 0; i < count; i++) {
+    if (pile.length === 0) {
+      const unavailable = new Set([
+        ...excludeWhenReshuffling,
+        ...drawn.map((c) => c.value),
+      ]);
+      pile.push(...buildShuffledDeckValues(responseCards, unavailable));
+    }
+
+    const pickedVal = pile.shift();
+    if (!pickedVal) {
+      throw new Error('Cannot draw a card from an empty response deck.');
+    }
+    drawn.push({ value: pickedVal, type: 'response' });
+  }
+
+  return { drawn, remainingPile: pile };
 }
 
 export async function loadDeckCardsByIds(
@@ -389,37 +420,26 @@ export async function drawResponseCardsWithDiscard(
 
   return runTransaction(db, async (tx) => {
     const snap = await tx.get(gameRef);
-    const data = snap.exists() ? (snap.data() as Partial<GameState>) : undefined;
+    if (!snap.exists()) {
+      throw new Error(`Game room "${gameId}" does not exist.`);
+    }
+    const data = snap.data() as Partial<GameState>;
     // Keep remaining cards even if a deck was removed; only exclude removed decks on refresh.
-    let deck = Array.isArray(data?.ResponseDraw)
-      ? [...data.ResponseDraw]
-      : Array.isArray(data?.responseDeck)
-        ? [...data.responseDeck]
+    const existingPile = Array.isArray(data.ResponseDraw)
+      ? data.ResponseDraw
+      : Array.isArray(data.responseDeck)
+        ? data.responseDeck
         : [];
 
-    const drawn: Card[] = [];
     const handValues = new Set(existingHand.map((c) => c.value));
+    const { drawn, remainingPile } = popResponseCardsFromPile(
+      existingPile,
+      responseCards,
+      count,
+      handValues
+    );
 
-    for (let i = 0; i < count; i++) {
-      const unavailable = new Set([...handValues, ...drawn.map((c) => c.value)]);
-      let pickIdx = deck.findIndex((v) => !unavailable.has(v));
-
-      if (pickIdx === -1) {
-        // Draw array exhausted (or remaining cards are all in hand): reload from active decks & shuffle.
-        deck = buildShuffledDeckValues(responseCards, unavailable);
-        pickIdx = 0;
-      }
-
-      const [pickedVal] = deck.splice(pickIdx, 1);
-      if (!pickedVal) {
-        throw new Error('Cannot draw a card from an empty response deck.');
-      }
-      drawn.push({ value: pickedVal, type: 'response' });
-    }
-
-    if (snap.exists()) {
-      tx.update(gameRef, { ResponseDraw: deck });
-    }
+    tx.update(gameRef, { ResponseDraw: remainingPile });
     return drawn;
   });
 }
