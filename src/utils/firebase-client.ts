@@ -33,7 +33,7 @@ import type {
   NameComponents,
   PlayersMap,
 } from '../types/game';
-import { sanitizeGameId } from './ui';
+import { getCachedSelectedDecks, sanitizeGameId } from './ui';
 
 export interface FirebaseServices {
   app: FirebaseApp;
@@ -118,6 +118,28 @@ export function nameComponentPath(component: 'adjectives' | 'nouns'): string {
   return `/artifacts/${APP_ID}/public/data/name_components/${component}`;
 }
 
+export function getDefaultSelectedDeckIds(): string[] {
+  const cached = getCachedSelectedDecks();
+  return cached.length > 0 ? cached : [DEFAULT_DECK_ID];
+}
+
+export async function seedRoomDeckSettingsIfMissing(
+  db: Firestore,
+  gameId: string
+): Promise<void> {
+  const cached = getCachedSelectedDecks();
+  if (cached.length === 0) return;
+
+  const settingsRef = doc(db, gameDeckSettingsPath(gameId));
+  const settingsSnap = await getDoc(settingsRef);
+  if (settingsSnap.exists()) return;
+
+  await setDoc(settingsRef, {
+    callDecks: cached,
+    responseDecks: cached,
+  } satisfies GameDeckSettings);
+}
+
 export async function loadActiveDeckCards(
   db: Firestore,
   gameId: string
@@ -127,14 +149,15 @@ export async function loadActiveDeckCards(
     ? (settingsSnap.data() as Partial<GameDeckSettings>)
     : undefined;
 
+  const fallbackDeckIds = getDefaultSelectedDeckIds();
   const callDeckIds =
     Array.isArray(settingsData?.callDecks) && settingsData.callDecks.length > 0
       ? settingsData.callDecks
-      : [DEFAULT_DECK_ID];
+      : fallbackDeckIds;
   const responseDeckIds =
     Array.isArray(settingsData?.responseDecks) && settingsData.responseDecks.length > 0
       ? settingsData.responseDecks
-      : [DEFAULT_DECK_ID];
+      : fallbackDeckIds;
 
   const uniqueDeckIds = Array.from(new Set([...callDeckIds, ...responseDeckIds]));
   const deckSnaps = await Promise.all(

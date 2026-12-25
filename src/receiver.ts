@@ -12,7 +12,6 @@ import {
 } from 'firebase/firestore';
 import {
   CAST_NAMESPACE,
-  DEFAULT_DECK_ID,
   EARLY_JUDGE_DELAY_SECONDS,
   HAND_SIZE,
   NEXT_ROUND_DELAY_SECONDS,
@@ -26,6 +25,7 @@ import {
   ensureAuthenticatedUser,
   gameDeckSettingsPath,
   gameDocPath,
+  getDefaultSelectedDeckIds,
   initFirebaseServices,
   loadActiveDeckCards,
   userHandPath,
@@ -597,7 +597,8 @@ function setupDeckSettingsListener(gameId: string): void {
       const callDecks = Array.isArray(data?.callDecks) ? data.callDecks : [];
       const responseDecks = Array.isArray(data?.responseDecks) ? data.responseDecks : [];
       const combinedPacks = Array.from(new Set([...callDecks, ...responseDecks]));
-      const activePacks = combinedPacks.length > 0 ? combinedPacks : [DEFAULT_DECK_ID];
+      const activePacks =
+        combinedPacks.length > 0 ? combinedPacks : getDefaultSelectedDeckIds();
 
       renderSelectedDeckBadges(activePacks);
 
@@ -611,7 +612,7 @@ function setupDeckSettingsListener(gameId: string): void {
     },
     (err) => {
       console.warn('Deck settings listener error on receiver:', err);
-      renderSelectedDeckBadges([DEFAULT_DECK_ID]);
+      renderSelectedDeckBadges(getDefaultSelectedDeckIds());
     }
   );
 }
