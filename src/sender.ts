@@ -8,6 +8,7 @@ import {
   getDoc,
   increment,
   onSnapshot,
+  runTransaction,
   setDoc,
   setLogLevel,
   updateDoc,
@@ -38,6 +39,7 @@ import {
   initFirebaseServices,
   loadActiveDeckCards,
   seedRoomDeckSettingsIfMissing,
+  popResponseCardsFromPile,
   userHandPath,
   userProfilePath,
 } from './utils/firebase-client';
@@ -759,47 +761,105 @@ async function playCard(indexToPlay: number): Promise<void> {
 
   try {
     const playerDocRef = doc(db, userHandPath(userId));
-    const playerDocSnap = await getDoc(playerDocRef);
-
-    if (!playerDocSnap.exists()) {
-      hasSubmittedThisRound = false;
-      showModal('Your hand is empty. Please refresh the page.');
-      return;
-    }
-
-    const handData = playerDocSnap.data() as Partial<PlayerHandDocument>;
-    const hand = Array.isArray(handData.hand) ? [...handData.hand] : [];
-    const cardToPlay = hand[indexToPlay];
-
-    if (!cardToPlay) {
-      hasSubmittedThisRound = false;
-      showModal('That card is no longer in your hand.');
-      return;
-    }
-
-    const submittedCard: SubmittedCard = {
-      value: cardToPlay.value,
-      type: cardToPlay.type,
-      submittedBy: userId,
-    };
-
     const castGameStateRef = doc(db, gameDocPath(castGameId));
-    await updateDoc(castGameStateRef, {
-      cardsInPlay: arrayUnion(submittedCard),
-    });
-    didAddCardToGame = true;
+    const { responseCards } = await loadActiveDeckCards(db, castGameId);
+    if (responseCards.length === 0) {
+      hasSubmittedThisRound = false;
+      showModal('The response card deck is empty! Please add cards in the Deck Editor.');
+      return;
+    }
 
+    const activeUserId = userId;
+    const txResult = await runTransaction(db, async (tx) => {
+      const [gameSnap, handSnap] = await Promise.all([
+        tx.get(castGameStateRef),
+        tx.get(playerDocRef),
+      ]);
+
+      if (!gameSnap.exists()) {
+        return { status: 'error' as const, message: 'Game room no longer exists.' };
+      }
+      if (!handSnap.exists()) {
+        return { status: 'error' as const, message: 'Your hand is empty. Please refresh the page.' };
+      }
+
+      const gameData = gameSnap.data() as Partial<GameState>;
+      if (gameData.currentJudgeId === activeUserId) {
+        return { status: 'error' as const, message: 'You are the judge this round.' };
+      }
+      if (gameData.winningCard) {
+        return { status: 'error' as const, message: 'This round already has a winner.' };
+      }
+
+      const existingCardsInPlay = Array.isArray(gameData.cardsInPlay)
+        ? gameData.cardsInPlay
+        : [];
+      if (existingCardsInPlay.some((c) => c.submittedBy === activeUserId)) {
+        return { status: 'already_submitted' as const };
+      }
+
+      const handData = handSnap.data() as Partial<PlayerHandDocument>;
+      const hand = Array.isArray(handData.hand) ? [...handData.hand] : [];
+      const cardToPlay = hand[indexToPlay];
+      if (!cardToPlay) {
+        return { status: 'error' as const, message: 'That card is no longer in your hand.' };
+      }
+
+      const submittedCard: SubmittedCard = {
+        value: cardToPlay.value,
+        type: cardToPlay.type,
+        submittedBy: activeUserId,
+      };
+
+      hand.splice(indexToPlay, 1);
+
+      const existingPile = Array.isArray(gameData.ResponseDraw)
+        ? gameData.ResponseDraw
+        : Array.isArray(gameData.responseDeck)
+          ? gameData.responseDeck
+          : [];
+      const remainingHandValues = new Set(hand.map((c) => c.value));
+      const { drawn, remainingPile } = popResponseCardsFromPile(
+        existingPile,
+        responseCards,
+        1,
+        remainingHandValues
+      );
+
+      const replacement = drawn[0];
+      if (replacement) {
+        hand.splice(indexToPlay, 0, replacement);
+      }
+
+      tx.update(castGameStateRef, {
+        cardsInPlay: [...existingCardsInPlay, submittedCard],
+        ResponseDraw: remainingPile,
+      });
+      tx.set(playerDocRef, { hand });
+
+      return { status: 'ok' as const, submittedCard, nextHand: hand };
+    });
+
+    if (txResult.status === 'error') {
+      hasSubmittedThisRound = false;
+      showModal(txResult.message);
+      renderPlayerHand(playerHand);
+      return;
+    }
+
+    if (txResult.status === 'already_submitted') {
+      return;
+    }
+
+    didAddCardToGame = true;
     playerHandUnsubscribe?.();
     playerHandUnsubscribe = null;
 
-    lastPlayedIndex = indexToPlay;
-    hand.splice(indexToPlay, 1);
-    playerHand = hand;
-    await updateDoc(playerDocRef, { hand });
-
+    lastPlayedIndex = -1;
+    playerHand = txResult.nextHand;
     selectedCardIndex = -1;
     const judgeName = (currentJudgeId && activePlayersMap[currentJudgeId]?.userName) || 'the Judge';
-    renderWaitingForJudgeView(submittedCard, judgeName);
+    renderWaitingForJudgeView(txResult.submittedCard, judgeName);
   } catch (error) {
     console.error('Error playing card:', error);
     if (!didAddCardToGame) {
@@ -1221,16 +1281,21 @@ function initializeGame(): void {
         const { callCards, responseCards } = await loadActiveDeckCards(db, castGameId);
         const initialCallDraw = buildShuffledDeckValues(callCards);
         const initialResponseDraw = buildShuffledDeckValues(responseCards);
-        await setDoc(castGameStateRef, {
-          players: {},
-          currentJudgeId: null,
-          judgeQueue: [],
-          currentCallCard: null,
-          cardsInPlay: [],
-          winningCard: null,
-          CallDraw: initialCallDraw,
-          ResponseDraw: initialResponseDraw,
-        } satisfies GameState);
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(castGameStateRef);
+          if (!snap.exists()) {
+            tx.set(castGameStateRef, {
+              players: {},
+              currentJudgeId: null,
+              judgeQueue: [],
+              currentCallCard: null,
+              cardsInPlay: [],
+              winningCard: null,
+              CallDraw: initialCallDraw,
+              ResponseDraw: initialResponseDraw,
+            } satisfies GameState);
+          }
+        });
         gameStateSnap = await getDoc(castGameStateRef);
       }
 
