@@ -446,12 +446,36 @@ async function kickPlayer(playerId: string, displayName: string): Promise<void> 
   }
 }
 
+function createTrophyIcon(rank: 1 | 2 | 3): SVGSVGElement {
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add(
+    'tv-trophy-icon',
+    rank === 1 ? 'tv-trophy-gold' : rank === 2 ? 'tv-trophy-silver' : 'tv-trophy-bronze'
+  );
+  const title = document.createElementNS(svgNS, 'title');
+  title.textContent = rank === 1 ? '1st place' : rank === 2 ? '2nd place' : '3rd place';
+  svg.appendChild(title);
+
+  const path = document.createElementNS(svgNS, 'path');
+  path.setAttribute(
+    'd',
+    'M19 4h-2V3a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v1H5a1 1 0 0 0-1 1v2a4 4 0 0 0 3.24 3.93A5.01 5.01 0 0 0 11 14.9V18H8a1 1 0 0 0 0 2h8a1 1 0 0 0 0-2h-3v-3.1a5.01 5.01 0 0 0 3.76-3.97A4 4 0 0 0 20 7V5a1 1 0 0 0-1-1ZM6 7V6h1v2.82A2 2 0 0 1 6 7Zm12 0a2 2 0 0 1-1 1.82V6h1v1Z'
+  );
+  path.setAttribute('fill', 'currentColor');
+  svg.appendChild(path);
+  return svg;
+}
+
 function renderPlayers(
   players: PlayersMap,
   currentJudgeId: string | null,
   submittedPlayerIds: Set<string> = new Set()
 ): void {
   playerListEl.textContent = '';
+  // Keep static order matching computeNextJudgeState (Object.keys(players))
   const playerIds = Object.keys(players);
 
   const count = playerIds.length;
@@ -473,16 +497,23 @@ function renderPlayers(
     return;
   }
 
-  playerIds.sort((a, b) => {
-    const scoreDiff = (players[b]?.score ?? 0) - (players[a]?.score ?? 0);
-    if (scoreDiff !== 0) return scoreDiff;
-    return (players[a]?.userName ?? '').localeCompare(players[b]?.userName ?? '');
+  const positiveDistinctScores = Array.from(
+    new Set(
+      playerIds
+        .map((id) => (typeof players[id]?.score === 'number' ? players[id].score : 0))
+        .filter((score) => score > 0)
+    )
+  ).sort((a, b) => b - a);
+  const rankByScore = new Map<number, 1 | 2 | 3>();
+  positiveDistinctScores.slice(0, 3).forEach((score, index) => {
+    rankByScore.set(score, (index + 1) as 1 | 2 | 3);
   });
 
   playerIds.forEach((playerId) => {
     const player = players[playerId];
     const displayName = player?.userName || 'Player';
     const displayScore = typeof player?.score === 'number' ? player.score : 0;
+    const rank = rankByScore.get(displayScore);
 
     const li = document.createElement('li');
     const isJudge = playerId === currentJudgeId;
@@ -501,6 +532,10 @@ function renderPlayers(
 
     const rightWrap = document.createElement('div');
     rightWrap.className = 'flex items-center gap-1.5 shrink-0';
+
+    if (rank) {
+      rightWrap.appendChild(createTrophyIcon(rank));
+    }
 
     const scoreSpan = document.createElement('span');
     scoreSpan.className = isJudge
@@ -722,8 +757,16 @@ function setupGameListener(gameId: string, persistSession = true): void {
 
         submittedCardsContainer.textContent = '';
         const heading = document.createElement('h2');
-        heading.className = 'text-sm font-bold font-display text-amber-300 mb-3 shrink-0';
-        heading.textContent = `Round Results — ${winnerUserName} Wins!`;
+        heading.className = 'tv-winner-banner shrink-0';
+        const trophySpan = document.createElement('span');
+        trophySpan.className = 'tv-winner-trophy';
+        trophySpan.textContent = '🏆';
+        const winnerTextSpan = document.createElement('span');
+        winnerTextSpan.className = 'tv-winner-banner-text';
+        winnerTextSpan.textContent = `${winnerUserName} is the winner!`;
+        heading.appendChild(trophySpan);
+        heading.appendChild(document.createTextNode(' '));
+        heading.appendChild(winnerTextSpan);
         submittedCardsContainer.appendChild(heading);
 
         const cardsToRender = displayCards.length > 0 ? displayCards : [winningCard];
@@ -754,14 +797,13 @@ function setupGameListener(gameId: string, persistSession = true): void {
             : 'card-playing card-static tv-loser-card';
           cardEl.appendChild(createCardInnerElement(card.value));
 
-          const authorBadge = document.createElement('span');
-          authorBadge.className = isWinner
-            ? 'pill pill-gold font-display text-xs px-2.5 py-0.5 tv-card-author'
-            : 'pill text-xs px-2 py-0.5 text-slate-200 tv-card-author';
-          authorBadge.textContent = isWinner ? `🏆 ${authorName}` : authorName;
-
           slotEl.appendChild(cardEl);
-          slotEl.appendChild(authorBadge);
+          if (!isWinner) {
+            const authorBadge = document.createElement('span');
+            authorBadge.className = 'pill text-xs px-2 py-0.5 text-slate-200 tv-card-author';
+            authorBadge.textContent = authorName;
+            slotEl.appendChild(authorBadge);
+          }
           cardGridEl.appendChild(slotEl);
         });
         submittedCardsContainer.appendChild(cardGridEl);
