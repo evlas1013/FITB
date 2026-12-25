@@ -2,7 +2,43 @@ import type { SubmittedCard } from '../types/game';
 
 const ACTIVE_GAME_STORAGE_KEY = 'fitb.activeGameId';
 const NAME_CONFIRMED_SESSION_KEY = 'fitb.nameConfirmed';
+const LAST_SELECTED_DECKS_STORAGE_KEY = 'fitb.lastSelectedDecks';
 export const DEFAULT_GAME_ID = 'game1';
+
+export function getCachedSelectedDecks(): string[] {
+  try {
+    const raw = window.localStorage.getItem(LAST_SELECTED_DECKS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return Array.from(
+      new Set(
+        parsed
+          .filter((item): item is string => typeof item === 'string')
+          .map((item) => item.trim())
+          .filter((item) => item.length > 0 && item.length <= 100)
+      )
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function setCachedSelectedDecks(deckIds: string[]): void {
+  const clean = Array.from(
+    new Set(
+      deckIds
+        .map((id) => id.trim())
+        .filter((id) => id.length > 0 && id.length <= 100)
+    )
+  );
+  if (clean.length === 0) return;
+  try {
+    window.localStorage.setItem(LAST_SELECTED_DECKS_STORAGE_KEY, JSON.stringify(clean));
+  } catch {
+    // Ignore storage access errors in restricted contexts
+  }
+}
 
 export function getRequiredElement<T extends Element>(id: string): T {
   const el = document.getElementById(id);

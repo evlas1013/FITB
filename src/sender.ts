@@ -38,6 +38,7 @@ import {
   generateRandomUserName,
   initFirebaseServices,
   loadActiveDeckCards,
+  seedRoomDeckSettingsIfMissing,
   popResponseCardsFromPile,
   userHandPath,
   userProfilePath,
@@ -1276,6 +1277,7 @@ function initializeGame(): void {
       handTitleEl.textContent = `Joining ${castGameId}...`;
 
       if (!gameStateSnap.exists()) {
+        await seedRoomDeckSettingsIfMissing(db, castGameId);
         const { callCards, responseCards } = await loadActiveDeckCards(db, castGameId);
         const initialCallDraw = buildShuffledDeckValues(callCards);
         const initialResponseDraw = buildShuffledDeckValues(responseCards);

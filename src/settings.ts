@@ -7,13 +7,13 @@ import {
   setDoc,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
-import { DEFAULT_DECK_ID } from './config/firebase-config';
 import type { DeckDocument, GameDeckSettings } from './types/game';
 import {
   decksCollectionPath,
   ensureAuthenticatedUser,
   findActiveGameIdForUser,
   gameDeckSettingsPath,
+  getDefaultSelectedDeckIds,
   initFirebaseServices,
   mergeAndReshuffleDrawDecks,
 } from './utils/firebase-client';
@@ -22,6 +22,7 @@ import {
   getRequiredElement,
   resolveActiveGameId,
   setActiveGameId,
+  setCachedSelectedDecks,
 } from './utils/ui';
 
 interface PackControlRefs {
@@ -181,9 +182,10 @@ async function fetchAndRenderDecks(): Promise<void> {
       getDoc(doc(db, gameDeckSettingsPath(activeGameId))),
     ]);
 
+    const fallbackDecks = getDefaultSelectedDeckIds();
     const settingsData = settingsDocSnap.exists()
       ? (settingsDocSnap.data() as Partial<GameDeckSettings>)
-      : { responseDecks: [DEFAULT_DECK_ID], callDecks: [DEFAULT_DECK_ID] };
+      : { responseDecks: fallbackDecks, callDecks: fallbackDecks };
 
     const selectedPackIds = new Set([
       ...(Array.isArray(settingsData.callDecks) ? settingsData.callDecks : []),
@@ -216,6 +218,7 @@ async function saveDeckSettings(): Promise<boolean> {
       responseDecks: selectedPacks,
       callDecks: selectedPacks,
     } satisfies GameDeckSettings);
+    setCachedSelectedDecks(selectedPacks);
 
     // If new deck(s) were added mid-game, merge their cards into CallDraw/ResponseDraw and reshuffle.
     // Removed decks are intentionally left alone until the draw arrays empty and refresh.
